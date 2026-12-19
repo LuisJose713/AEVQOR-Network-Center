@@ -17,6 +17,7 @@ Native Windows network monitoring and diagnostics, with a custom dark desktop da
 - Refresh the complete Windows adapter inventory and IPv4 neighbor cache on a stoppable background worker; UI updates are dispatched back to the window thread.
 - Show connected and disconnected adapters in the Interfaces view; throughput sampling remains limited to operational adapters.
 - Show known LAN neighbors including IP, MAC, cache state, and router flag without blocking the interface during refresh.
+- Maintain a bounded, session-only LAN observation history with first-seen age, last-seen age, and observation count; absence from the neighbor cache is not presented as proof that a device is offline.
 
 No simulated telemetry, cloud dependency, Java, or third-party runtime.
 
