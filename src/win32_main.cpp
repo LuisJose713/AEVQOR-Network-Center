@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <chrono>
 #include <condition_variable>
 #include <memory>
 #include <mutex>
@@ -26,11 +27,20 @@ constexpr COLORREF blue = RGB(89, 145, 255);
 constexpr UINT_PTR refresh_timer = 1;
 constexpr UINT devices_updated_message = WM_APP + 1;
 
+struct LanHistoryEntry {
+    aevqor::network::LanDeviceSnapshot device;
+    std::chrono::system_clock::time_point first_seen;
+    std::chrono::system_clock::time_point last_seen;
+    std::uint64_t observations{};
+    bool in_current_cache{};
+};
+
 struct AppState {
     std::mutex mutex;
     std::vector<aevqor::network::ThroughputSample> samples;
     std::vector<aevqor::network::InterfaceSnapshot> interfaces;
     std::vector<aevqor::network::LanDeviceSnapshot> devices;
+    std::vector<LanHistoryEntry> lan_history;
     bool devices_error{};
     std::wstring devices_error_text;
     std::array<double, 48> download{};
@@ -272,42 +282,55 @@ void paint(HWND hwnd) {
              L"Complete adapter inventory · includes disconnected interfaces.",
              muted, state.small);
     } else {
-        std::vector<aevqor::network::LanDeviceSnapshot> devices;
+        std::vector<LanHistoryEntry> history;
         bool discovery_failed = false;
         std::wstring discovery_error;
         {
             std::lock_guard lock(state.mutex);
-            devices = state.devices;
+            history = state.lan_history;
             discovery_failed = state.devices_error;
             discovery_error = state.devices_error_text;
         }
+        std::sort(history.begin(), history.end(),
+            [](const LanHistoryEntry& left, const LanHistoryEntry& right) {
+                return left.last_seen > right.last_seen;
+            });
         RECT box{x, 112, x + contentWidth, height - 30};
         fill(dc, box, panel);
+        const auto active_count = std::count_if(history.begin(), history.end(),
+            [](const LanHistoryEntry& entry) { return entry.in_current_cache; });
         text(dc, x + 22, 132, L"IP ADDRESS", muted, state.small);
-        text(dc, x + 260, 132, L"MAC ADDRESS", muted, state.small);
-        text(dc, x + contentWidth - 250, 132, L"NEIGHBOR STATE", muted, state.small);
+        text(dc, x + 245, 132, L"MAC ADDRESS", muted, state.small);
+        text(dc, x + contentWidth - 250, 132, L"LAST SEEN", muted, state.small);
         line_rect(dc, x + 20, 168, x + contentWidth - 20, 168, line);
         int row = 0;
-        for (const auto& device : devices) {
+        const auto now = std::chrono::system_clock::now();
+        for (const auto& entry : history) {
             const int y = 184 + row * 58;
-            text(dc, x + 22, y + 5, widen(device.ipv4), white, state.medium);
-            text(dc, x + 260, y + 5, widen(device.mac_address), muted, state.regular);
-            const std::wstring status = device.is_router
-                ? widen(device.state) + L"  ·  Router"
-                : widen(device.state);
-            text(dc, x + contentWidth - 250, y + 5, status,
-                 device.state == "Reachable" ? green : muted, state.small);
+            text(dc, x + 22, y + 5, widen(entry.device.ipv4), white, state.medium);
+            text(dc, x + 245, y + 5, widen(entry.device.mac_address), muted, state.regular);
+            const auto age = std::chrono::duration_cast<std::chrono::seconds>(
+                now - entry.last_seen).count();
+            const std::wstring seen = age < 2 ? L"Just now" :
+                (std::to_wstring(age) + L" sec ago");
+            text(dc, x + contentWidth - 250, y + 5, seen, muted, state.small);
+            const std::wstring status = entry.in_current_cache
+                ? (entry.device.is_router ? L"In cache · Router" : L"In cache")
+                : L"Not in cache";
+            text(dc, x + contentWidth - 250, y + 27, status,
+                 entry.in_current_cache ? green : muted, state.small);
             line_rect(dc, x + 20, y + 48, x + contentWidth - 20, y + 48, line);
             ++row;
         }
-        if (devices.empty()) {
+        if (history.empty()) {
             text(dc, x + 24, 205, discovery_failed ? discovery_error :
-                 L"No IPv4 neighbors are currently present in the Windows cache.",
+                 L"No IPv4 neighbors have been observed in this session.",
                  muted, state.regular);
         }
-        text(dc, x + 22, height - 64,
-             L"Passive discovery · Windows neighbor cache · not an exhaustive LAN scan.",
-             muted, state.small);
+        const std::wstring summary = L"Session history · " +
+            std::to_wstring(active_count) + L" currently in cache · " +
+            std::to_wstring(history.size()) + L" observed";
+        text(dc, x + 22, height - 64, summary, muted, state.small);
     }
 
     BitBlt(target, 0, 0, width, height, dc, 0, 0, SRCCOPY);
@@ -334,10 +357,37 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
                     aevqor::network::NetworkMonitor monitor;
                     auto interfaces = monitor.enumerate_interfaces();
                     auto devices = monitor.enumerate_lan_devices();
+                    const auto observed_at = std::chrono::system_clock::now();
                     {
                         std::lock_guard lock(state.mutex);
                         state.interfaces = std::move(interfaces);
-                        state.devices = std::move(devices);
+                        state.devices = devices;
+                        for (auto& entry : state.lan_history) entry.in_current_cache = false;
+                        for (const auto& device : devices) {
+                            const auto found = std::find_if(state.lan_history.begin(),
+                                state.lan_history.end(), [&](const LanHistoryEntry& entry) {
+                                    return entry.device.interface_index == device.interface_index &&
+                                           entry.device.mac_address == device.mac_address;
+                                });
+                            if (found == state.lan_history.end()) {
+                                state.lan_history.push_back(
+                                    LanHistoryEntry{device, observed_at, observed_at, 1, true});
+                            } else {
+                                found->device = device;
+                                found->last_seen = observed_at;
+                                ++found->observations;
+                                found->in_current_cache = true;
+                            }
+                        }
+                        // Keep the session history bounded even on large or noisy networks.
+                        constexpr std::size_t max_history_entries = 256;
+                        if (state.lan_history.size() > max_history_entries) {
+                            std::stable_sort(state.lan_history.begin(), state.lan_history.end(),
+                                [](const LanHistoryEntry& left, const LanHistoryEntry& right) {
+                                    return left.last_seen > right.last_seen;
+                                });
+                            state.lan_history.resize(max_history_entries);
+                        }
                         state.devices_error = false;
                         state.devices_error_text.clear();
                     }
