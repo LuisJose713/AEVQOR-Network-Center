@@ -6,6 +6,7 @@
 #include <netioapi.h>
 
 #include <chrono>
+#include <algorithm>
 #include <cstdlib>
 #include <memory>
 #include <stdexcept>
@@ -119,6 +120,63 @@ std::vector<InterfaceSnapshot> NetworkMonitor::enumerate_interfaces() const {
         result.push_back(std::move(item));
     }
     return result;
+}
+
+
+std::vector<LanDeviceSnapshot> NetworkMonitor::enumerate_lan_devices() const {
+    PMIB_IPNET_TABLE2 table = nullptr;
+    const DWORD status = GetIpNetTable2(AF_INET, &table);
+    if (status != NO_ERROR || !table) {
+        throw std::runtime_error("GetIpNetTable2 failed with Windows error " + std::to_string(status));
+    }
+
+    struct TableGuard {
+        PMIB_IPNET_TABLE2 value;
+        ~TableGuard() { if (value) FreeMibTable(value); }
+    } guard{table};
+
+    std::vector<LanDeviceSnapshot> devices;
+    devices.reserve(table->NumEntries);
+
+    for (ULONG i = 0; i < table->NumEntries; ++i) {
+        const auto& row = table->Table[i];
+        if (row.Address.si_family != AF_INET) continue;
+        if (row.State == NlnsUnreachable || row.State == NlnsIncomplete) continue;
+        if (row.PhysicalAddressLength == 0) continue;
+
+        const auto* socket_address = reinterpret_cast<const SOCKADDR*>(&row.Address);
+        const std::string ipv4 = address_to_string(socket_address);
+        if (ipv4.empty() || ipv4 == "0.0.0.0") continue;
+
+        LanDeviceSnapshot device;
+        device.interface_index = row.InterfaceIndex;
+        device.ipv4 = ipv4;
+        device.is_router = row.IsRouter != FALSE;
+
+        static constexpr char hex[] = "0123456789ABCDEF";
+        for (ULONG byte = 0; byte < row.PhysicalAddressLength; ++byte) {
+            if (byte != 0) device.mac_address += ':';
+            const auto value = row.PhysicalAddress[byte];
+            device.mac_address += hex[(value >> 4) & 0x0F];
+            device.mac_address += hex[value & 0x0F];
+        }
+
+        switch (row.State) {
+        case NlnsReachable: device.state = "Reachable"; break;
+        case NlnsStale: device.state = "Stale"; break;
+        case NlnsDelay: device.state = "Delay"; break;
+        case NlnsProbe: device.state = "Probe"; break;
+        case NlnsPermanent: device.state = "Permanent"; break;
+        default: device.state = "Unknown"; break;
+        }
+        devices.push_back(std::move(device));
+    }
+
+    std::sort(devices.begin(), devices.end(),
+        [](const LanDeviceSnapshot& left, const LanDeviceSnapshot& right) {
+            return left.ipv4 < right.ipv4;
+        });
+    return devices;
 }
 
 std::vector<ThroughputSample> NetworkMonitor::sample(std::chrono::milliseconds interval) const {
