@@ -200,11 +200,13 @@ void MonitorSession::stop() {
             return;
         }
         worker_.request_stop();
+        // A callback may request shutdown from the worker itself. Leave the
+        // jthread owned by the session in that case; a later external stop()
+        // or the destructor will join it safely.
+        if (worker_.get_id() == std::this_thread::get_id()) return;
         worker = std::move(worker_);
     }
-    if (worker.joinable() && worker.get_id() != std::this_thread::get_id()) {
-        worker.join();
-    }
+    if (worker.joinable()) worker.join();
 }
 
 bool MonitorSession::running() const noexcept {
