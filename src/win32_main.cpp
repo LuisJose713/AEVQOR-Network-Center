@@ -1,0 +1,365 @@
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include "aevqor/network_monitor.hpp"
+
+#include <windows.h>
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
+
+namespace {
+constexpr COLORREF bg = RGB(10, 14, 22);
+constexpr COLORREF panel = RGB(17, 24, 36);
+constexpr COLORREF panel2 = RGB(21, 30, 44);
+constexpr COLORREF line = RGB(39, 51, 69);
+constexpr COLORREF muted = RGB(133, 149, 171);
+constexpr COLORREF white = RGB(235, 242, 250);
+constexpr COLORREF cyan = RGB(58, 205, 226);
+constexpr COLORREF green = RGB(77, 214, 151);
+constexpr COLORREF blue = RGB(89, 145, 255);
+constexpr UINT_PTR refresh_timer = 1;
+
+struct AppState {
+    std::mutex mutex;
+    std::vector<aevqor::network::ThroughputSample> samples;
+    std::array<double, 48> download{};
+    std::array<double, 48> upload{};
+    std::size_t cursor{};
+    bool has_sample{};
+    bool monitoring_error{};
+    std::wstring error;
+    int page{};
+    HFONT regular{};
+    HFONT medium{};
+    HFONT heading{};
+    HFONT small{};
+    std::unique_ptr<aevqor::network::MonitorSession> session;
+} state;
+
+std::wstring widen(const std::string& value) {
+    if (value.empty()) return L"—";
+    const int count = MultiByteToWideChar(CP_UTF8, 0, value.c_str(), -1, nullptr, 0);
+    if (count <= 1) return L"—";
+    std::wstring result(static_cast<std::size_t>(count), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, value.c_str(), -1, result.data(), count);
+    result.resize(static_cast<std::size_t>(count - 1));
+    return result;
+}
+
+void fill(HDC dc, const RECT& r, COLORREF color, int radius = 12) {
+    HBRUSH brush = CreateSolidBrush(color);
+    HPEN pen = CreatePen(PS_SOLID, 1, color);
+    auto oldBrush = SelectObject(dc, brush);
+    auto oldPen = SelectObject(dc, pen);
+    RoundRect(dc, r.left, r.top, r.right, r.bottom, radius, radius);
+    SelectObject(dc, oldBrush);
+    SelectObject(dc, oldPen);
+    DeleteObject(brush);
+    DeleteObject(pen);
+}
+
+void text(HDC dc, int x, int y, const std::wstring& value, COLORREF color,
+          HFONT font, UINT format = DT_LEFT | DT_VCENTER | DT_SINGLELINE) {
+    SetTextColor(dc, color);
+    SetBkMode(dc, TRANSPARENT);
+    auto old = SelectObject(dc, font);
+    RECT r{x, y, 2400, y + 34};
+    DrawTextW(dc, value.c_str(), -1, &r, format);
+    SelectObject(dc, old);
+}
+
+void line_rect(HDC dc, int x1, int y1, int x2, int y2, COLORREF color) {
+    HPEN pen = CreatePen(PS_SOLID, 1, color);
+    auto old = SelectObject(dc, pen);
+    MoveToEx(dc, x1, y1, nullptr);
+    LineTo(dc, x2, y2);
+    SelectObject(dc, old);
+    DeleteObject(pen);
+}
+
+void metric_card(HDC dc, RECT r, const wchar_t* label, const std::wstring& value,
+                 const wchar_t* unit, COLORREF accent, const wchar_t* footnote) {
+    fill(dc, r, panel);
+    text(dc, r.left + 20, r.top + 16, label, muted, state.small);
+    text(dc, r.left + 20, r.top + 48, value, white, state.heading);
+    SIZE size{};
+    GetTextExtentPoint32W(dc, value.c_str(), static_cast<int>(value.size()), &size);
+    text(dc, r.left + 26 + size.cx, r.top + 55, unit, muted, state.regular);
+    RECT stripe{r.left + 20, r.bottom - 22, r.left + 42, r.bottom - 18};
+    fill(dc, stripe, accent, 4);
+    text(dc, r.left + 52, r.bottom - 29, footnote, muted, state.small);
+}
+
+void draw_chart(HDC dc, RECT r) {
+    fill(dc, r, panel);
+    text(dc, r.left + 20, r.top + 17, L"Bandwidth", white, state.medium);
+    text(dc, r.left + 20, r.top + 48, L"Live throughput  ·  last 48 samples", muted, state.small);
+    const int left = r.left + 22, right = r.right - 22, top = r.top + 92, bottom = r.bottom - 28;
+    for (int i = 0; i < 4; ++i) {
+        const int y = top + (bottom - top) * i / 3;
+        line_rect(dc, left, y, right, y, line);
+    }
+    std::array<double, 48> down{}, up{};
+    {
+        std::lock_guard lock(state.mutex);
+        down = state.download;
+        up = state.upload;
+    }
+    double maxValue = 1.0;
+    for (double v : down) maxValue = (std::max)(maxValue, v);
+    for (double v : up) maxValue = (std::max)(maxValue, v);
+    maxValue = (std::max)(maxValue * 1.15, 5.0);
+    auto plot = [&](const std::array<double, 48>& values, COLORREF color) {
+        HPEN pen = CreatePen(PS_SOLID, 2, color);
+        auto old = SelectObject(dc, pen);
+        for (int i = 0; i < 48; ++i) {
+            const int index = (static_cast<int>(state.cursor) + i) % 48;
+            const int x = left + (right - left) * i / 47;
+            const int y = bottom - static_cast<int>((bottom - top) * values[index] / maxValue);
+            if (i == 0) MoveToEx(dc, x, y, nullptr); else LineTo(dc, x, y);
+        }
+        SelectObject(dc, old);
+        DeleteObject(pen);
+    };
+    plot(down, cyan);
+    plot(up, blue);
+    RECT legend1{left, r.bottom - 21, left + 10, r.bottom - 13};
+    RECT legend2{left + 122, r.bottom - 21, left + 132, r.bottom - 13};
+    fill(dc, legend1, cyan, 3); fill(dc, legend2, blue, 3);
+    text(dc, left + 16, r.bottom - 29, L"Download", muted, state.small);
+    text(dc, left + 138, r.bottom - 29, L"Upload", muted, state.small);
+}
+
+void draw_sidebar(HDC dc, int height) {
+    RECT side{0, 0, 236, height};
+    fill(dc, side, RGB(13, 19, 29), 0);
+    text(dc, 24, 24, L"AEVQOR", white, state.heading);
+    text(dc, 25, 58, L"NETWORK CENTER", cyan, state.small);
+    line_rect(dc, 20, 103, 216, 103, line);
+    text(dc, 24, 126, L"WORKSPACE", muted, state.small);
+    const wchar_t* labels[] = {L"Overview", L"Devices"};
+    const wchar_t* glyphs[] = {L"◫", L"▦"};
+    for (int i = 0; i < 2; ++i) {
+        RECT item{12, 160 + i * 52, 224, 204 + i * 52};
+        if (state.page == i) fill(dc, item, RGB(27, 47, 65), 9);
+        text(dc, 28, 165 + i * 52, glyphs[i], state.page == i ? cyan : muted, state.medium);
+        text(dc, 60, 165 + i * 52, labels[i], state.page == i ? white : muted, state.medium);
+        if (state.page == i) {
+            RECT marker{12, 170 + i * 52, 15, 194 + i * 52};
+            fill(dc, marker, cyan, 2);
+        }
+    }
+    RECT status{18, height - 92, 218, height - 28};
+    fill(dc, status, panel);
+    RECT dot{34, height - 67, 42, height - 59};
+    fill(dc, dot, green, 4);
+    text(dc, 52, height - 76, L"LOCAL MONITOR", muted, state.small);
+    text(dc, 34, height - 49, L"Windows · Native", white, state.small);
+}
+
+void paint(HWND hwnd) {
+    PAINTSTRUCT ps{};
+    HDC target = BeginPaint(hwnd, &ps);
+    RECT client{}; GetClientRect(hwnd, &client);
+    const int width = client.right, height = client.bottom;
+    HDC dc = CreateCompatibleDC(target);
+    HBITMAP bitmap = CreateCompatibleBitmap(target, width, height);
+    auto oldBitmap = SelectObject(dc, bitmap);
+    HBRUSH background = CreateSolidBrush(bg);
+    FillRect(dc, &client, background);
+    DeleteObject(background);
+
+    draw_sidebar(dc, height);
+    const int x = 270, contentWidth = width - x - 34;
+    text(dc, x, 24, state.page == 0 ? L"Network overview" : L"Network interfaces",
+         white, state.heading);
+    text(dc, x, 61, state.page == 0
+         ? L"Your connection, at a glance."
+         : L"Physical and virtual adapters detected by Windows.",
+         muted, state.regular);
+    text(dc, width - 190, 28, L"LIVE  ●", green, state.small);
+
+    std::vector<aevqor::network::ThroughputSample> samples;
+    bool hasSample = false, failed = false;
+    std::wstring error;
+    {
+        std::lock_guard lock(state.mutex);
+        samples = state.samples; hasSample = state.has_sample;
+        failed = state.monitoring_error; error = state.error;
+    }
+
+    if (state.page == 0) {
+        double down = 0, up = 0;
+        for (const auto& s : samples) {
+            down += s.download_megabits_per_second();
+            up += s.upload_megabits_per_second();
+        }
+        const int gap = 16, cardW = (contentWidth - gap * 3) / 4;
+        const int top = 112;
+        metric_card(dc, {x, top, x + cardW, top + 126}, L"DOWNLOAD",
+                    hasSample ? std::to_wstring(down).substr(0, 5) : L"—", L"Mbps", cyan,
+                    L"Current rate");
+        metric_card(dc, {x + cardW + gap, top, x + 2 * cardW + gap, top + 126},
+                    L"UPLOAD", hasSample ? std::to_wstring(up).substr(0, 5) : L"—",
+                    L"Mbps", blue, L"Current rate");
+        metric_card(dc, {x + 2 * (cardW + gap), top, x + 3 * cardW + 2 * gap, top + 126},
+                    L"ADAPTERS", std::to_wstring(samples.size()), L"active", green,
+                    L"Detected by Windows");
+        metric_card(dc, {x + 3 * (cardW + gap), top, x + 4 * cardW + 3 * gap, top + 126},
+                    L"MONITOR", failed ? L"Error" : (hasSample ? L"Live" : L"Starting"),
+                    L"", failed ? RGB(255, 115, 115) : green, L"Local session");
+
+        const int chartTop = 258;
+        draw_chart(dc, {x, chartTop, x + contentWidth, height - 198});
+        RECT box{x, height - 174, x + contentWidth, height - 30};
+        fill(dc, box, panel);
+        text(dc, x + 20, height - 160, L"Active connection", white, state.medium);
+        if (samples.empty()) {
+            text(dc, x + 20, height - 112,
+                 failed ? error : L"Waiting for Windows network interface data…",
+                 muted, state.regular);
+        } else {
+            const auto& nic = samples.front().interface;
+            text(dc, x + 20, height - 116, widen(nic.description), white, state.regular);
+            text(dc, x + 20, height - 82, L"IPv4  " + widen(nic.ipv4) +
+                 L"     IPv6  " + widen(nic.ipv6), muted, state.small);
+        }
+    } else {
+        RECT box{x, 112, x + contentWidth, height - 30};
+        fill(dc, box, panel);
+        text(dc, x + 22, 132, L"ADAPTER", muted, state.small);
+        text(dc, x + contentWidth - 310, 132, L"IPv4 ADDRESS", muted, state.small);
+        text(dc, x + contentWidth - 135, 132, L"STATUS", muted, state.small);
+        line_rect(dc, x + 20, 168, x + contentWidth - 20, 168, line);
+        int row = 0;
+        for (const auto& sample : samples) {
+            const int y = 184 + row * 78;
+            text(dc, x + 22, y, widen(sample.interface.description), white, state.medium);
+            text(dc, x + 22, y + 29, widen(sample.interface.name), muted, state.small);
+            text(dc, x + contentWidth - 310, y + 10,
+                 widen(sample.interface.ipv4), muted, state.regular);
+            text(dc, x + contentWidth - 135, y + 10, L"●  Connected", green, state.small);
+            line_rect(dc, x + 20, y + 65, x + contentWidth - 20, y + 65, line);
+            ++row;
+        }
+        if (samples.empty()) {
+            text(dc, x + 24, 205, failed ? error :
+                 L"No active network adapters are currently available.", muted, state.regular);
+        }
+        text(dc, x + 22, height - 64,
+             L"Interface inventory is read from the Windows networking stack.",
+             muted, state.small);
+    }
+
+    BitBlt(target, 0, 0, width, height, dc, 0, 0, SRCCOPY);
+    SelectObject(dc, oldBitmap);
+    DeleteObject(bitmap);
+    DeleteDC(dc);
+    EndPaint(hwnd, &ps);
+}
+
+LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
+    switch (message) {
+    case WM_CREATE:
+        SetTimer(hwnd, refresh_timer, 1000, nullptr);
+        state.session = std::make_unique<aevqor::network::MonitorSession>();
+        state.session->start(std::chrono::seconds{1},
+            [](const std::vector<aevqor::network::ThroughputSample>& samples) {
+                double down = 0, up = 0;
+                for (const auto& sample : samples) {
+                    down += sample.download_megabits_per_second();
+                    up += sample.upload_megabits_per_second();
+                }
+                std::lock_guard lock(state.mutex);
+                state.samples = samples;
+                state.download[state.cursor] = down;
+                state.upload[state.cursor] = up;
+                state.cursor = (state.cursor + 1) % state.download.size();
+                state.has_sample = true;
+                state.monitoring_error = false;
+            },
+            [](std::exception_ptr error) {
+                std::wstring message = L"Monitoring failed.";
+                try { if (error) std::rethrow_exception(error); }
+                catch (const std::exception& e) {
+                    const std::string what = e.what();
+                    message.assign(what.begin(), what.end());
+                } catch (...) {}
+                std::lock_guard lock(state.mutex);
+                state.monitoring_error = true;
+                state.error = message;
+            });
+        return 0;
+    case WM_TIMER:
+        InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+    case WM_LBUTTONUP: {
+        const int x = GET_X_LPARAM(lParam), y = GET_Y_LPARAM(lParam);
+        if (x < 236 && y >= 150 && y < 256) {
+            state.page = y < 212 ? 0 : 1;
+            InvalidateRect(hwnd, nullptr, TRUE);
+        }
+        return 0;
+    }
+    case WM_GETMINMAXINFO: {
+        auto info = reinterpret_cast<MINMAXINFO*>(lParam);
+        info->ptMinTrackSize.x = 900;
+        info->ptMinTrackSize.y = 620;
+        return 0;
+    }
+    case WM_DESTROY:
+        KillTimer(hwnd, refresh_timer);
+        if (state.session) { state.session->stop(); state.session.reset(); }
+        PostQuitMessage(0);
+        return 0;
+    }
+    return DefWindowProcW(hwnd, message, wParam, lParam);
+}
+}
+
+int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
+    state.regular = CreateFontW(-15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+        DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+    state.medium = CreateFontW(-15, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+        DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+    state.heading = CreateFontW(-25, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+        DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+    state.small = CreateFontW(-11, 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE,
+        DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
+        DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
+
+    WNDCLASSEXW wc{sizeof(wc)};
+    wc.style = CS_HREDRAW | CS_VREDRAW;
+    wc.lpfnWndProc = window_proc;
+    wc.hInstance = instance;
+    wc.hCursor = LoadCursor(nullptr, IDC_ARROW);
+    wc.hIcon = LoadIcon(nullptr, IDI_APPLICATION);
+    wc.hbrBackground = CreateSolidBrush(bg);
+    wc.lpszClassName = L"AEVQORNetworkCenterWindow";
+    if (!RegisterClassExW(&wc)) return 1;
+
+    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"AEVQOR Network Center",
+        WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1440, 900,
+        nullptr, nullptr, instance, nullptr);
+    if (!hwnd) return 1;
+    ShowWindow(hwnd, show);
+    UpdateWindow(hwnd);
+
+    MSG msg{};
+    while (GetMessageW(&msg, nullptr, 0, 0) > 0) {
+        TranslateMessage(&msg);
+        DispatchMessageW(&msg);
+    }
+    DeleteObject(state.regular);
+    DeleteObject(state.medium);
+    DeleteObject(state.heading);
+    DeleteObject(state.small);
+    return static_cast<int>(msg.wParam);
+}
