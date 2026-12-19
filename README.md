@@ -13,6 +13,7 @@ Native Windows network monitoring and diagnostics, with a custom dark desktop da
 - Keep the monitoring core independent from the desktop UI.
 - Provide a native Win32 dashboard with Overview and Network Interfaces views.
 - Display live throughput and adapter details from real Windows counters; no fabricated metrics.
+- Show IPv4 neighbors already present in the Windows neighbor cache, including IP, MAC, cache state, and router flag.
 
 No simulated telemetry, cloud dependency, Java, or third-party runtime.
 
@@ -83,4 +84,4 @@ The session destructor also requests stop and joins the worker. Stop latency is 
 
 ## Validation status
 
-The desktop shell is committed, but a successful Windows build and visual/runtime test must be confirmed on a Windows machine before this milestone is considered validated. The first UI milestone intentionally exposes only Overview and Network Interfaces; LAN device discovery and the other planned workspaces are not represented as finished features.
+The desktop shell is committed, but a successful Windows build and visual/runtime test must be confirmed on a Windows machine before this milestone is considered validated. The desktop currently exposes Overview, Network Interfaces, and LAN Devices. LAN Devices uses passive Windows neighbor-cache discovery: it shows peers Windows already knows about, not every device on the subnet. It does not perform an active subnet scan, identify hostnames/vendors, or guarantee a complete inventory.
