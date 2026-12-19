@@ -389,8 +389,6 @@ void paint(HWND hwnd) {
             std::to_wstring(active_count) + L" en caché · " +
             std::to_wstring(history.size()) + L" observados · usa la rueda para desplazarte";
         text(dc, x + 22, height - 64, summary, muted, state.small);
-    }
-
     } else {
         std::vector<aevqor::network::InterfaceDiagnostics> diagnostics;
         bool ready = false, diagnostic_error = false;
