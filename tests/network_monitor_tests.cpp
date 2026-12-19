@@ -1,4 +1,5 @@
 #include "aevqor/network_monitor.hpp"
+#include "aevqor/network_diagnostics.hpp"
 
 #include <cmath>
 #include <iostream>
@@ -15,6 +16,19 @@ int main() {
     }
     if (std::abs(sample.upload_megabits_per_second() - 4.0) > 0.0001) {
         std::cerr << "Falló la conversión de subida a Mbps\n";
+        return 1;
+    }
+
+    aevqor::network::NetworkDiagnostics diagnostics;
+    const auto invalid_probe = diagnostics.probe_ipv4("not-an-ip", "1.1.1.1");
+    if (invalid_probe.status != aevqor::network::ProbeStatus::unavailable) {
+        std::cerr << "Una dirección local inválida debe marcar la prueba como no disponible\\n";
+        return 1;
+    }
+    const auto invalid_options = diagnostics.probe_ipv4("192.168.1.2", "1.1.1.1", 0, 500);
+    if (invalid_options.status != aevqor::network::ProbeStatus::error ||
+        invalid_options.system_error != ERROR_INVALID_PARAMETER) {
+        std::cerr << "Los parámetros ICMP inválidos deben rechazarse antes de sondear\\n";
         return 1;
     }
 
