@@ -278,9 +278,10 @@ void paint(HWND hwnd) {
         SelectObject(dc, oldHeroBrush); SelectObject(dc, oldHeroPen); DeleteObject(heroPen);
         text(dc, x + 24, top + 18, L"ESTADO DE LA CONEXIÓN", muted, state.small);
         RECT live{hero.right - 158, top + 17, hero.right - 22, top + 45};
-        fill(dc, live, RGB(29, 49, 43), 6);
+        fill(dc, live, failed ? RGB(54, 34, 31) :
+             (active > 0 ? RGB(22, 48, 43) : RGB(35, 41, 50)), 6);
         RECT dot{x + leftW - 140, top + 27, x + leftW - 132, top + 35};
-        fill(dc, dot, green, 4);
+        fill(dc, dot, failed ? RGB(225, 166, 133) : (active > 0 ? green : muted), 4);
         text(dc, hero.right - 128, top + 15, failed ? L"CON ALERTAS" :
              (active > 0 ? L"INTERFAZ ACTIVA" : L"SIN CONEXIÓN"),
              failed ? RGB(225, 166, 133) : (active > 0 ? green : muted), state.small);
