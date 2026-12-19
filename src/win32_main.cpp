@@ -23,10 +23,14 @@ constexpr COLORREF cyan = RGB(58, 205, 226);
 constexpr COLORREF green = RGB(77, 214, 151);
 constexpr COLORREF blue = RGB(89, 145, 255);
 constexpr UINT_PTR refresh_timer = 1;
+constexpr UINT_PTR devices_timer = 2;
 
 struct AppState {
     std::mutex mutex;
     std::vector<aevqor::network::ThroughputSample> samples;
+    std::vector<aevqor::network::LanDeviceSnapshot> devices;
+    bool devices_error{};
+    std::wstring devices_error_text;
     std::array<double, 48> download{};
     std::array<double, 48> upload{};
     std::size_t cursor{};
@@ -144,9 +148,9 @@ void draw_sidebar(HDC dc, int height) {
     text(dc, 25, 58, L"NETWORK CENTER", cyan, state.small);
     line_rect(dc, 20, 103, 216, 103, line);
     text(dc, 24, 126, L"WORKSPACE", muted, state.small);
-    const wchar_t* labels[] = {L"Overview", L"Devices"};
-    const wchar_t* glyphs[] = {L"◫", L"▦"};
-    for (int i = 0; i < 2; ++i) {
+    const wchar_t* labels[] = {L"Overview", L"Interfaces", L"LAN devices"};
+    const wchar_t* glyphs[] = {L"◫", L"▦", L"⌘"};
+    for (int i = 0; i < 3; ++i) {
         RECT item{12, 160 + i * 52, 224, 204 + i * 52};
         if (state.page == i) fill(dc, item, RGB(27, 47, 65), 9);
         text(dc, 28, 165 + i * 52, glyphs[i], state.page == i ? cyan : muted, state.medium);
@@ -178,12 +182,13 @@ void paint(HWND hwnd) {
 
     draw_sidebar(dc, height);
     const int x = 270, contentWidth = width - x - 34;
-    text(dc, x, 24, state.page == 0 ? L"Network overview" : L"Network interfaces",
-         white, state.heading);
-    text(dc, x, 61, state.page == 0
-         ? L"Your connection, at a glance."
-         : L"Physical and virtual adapters detected by Windows.",
-         muted, state.regular);
+    const wchar_t* page_title = state.page == 0 ? L"Network overview" :
+        (state.page == 1 ? L"Network interfaces" : L"LAN devices");
+    const wchar_t* page_subtitle = state.page == 0 ? L"Your connection, at a glance." :
+        (state.page == 1 ? L"Physical and virtual adapters detected by Windows." :
+         L"Devices currently known to the Windows neighbor cache.");
+    text(dc, x, 24, page_title, white, state.heading);
+    text(dc, x, 61, page_subtitle, muted, state.regular);
     text(dc, width - 190, 28, L"LIVE  ●", green, state.small);
 
     std::vector<aevqor::network::ThroughputSample> samples;
@@ -231,7 +236,7 @@ void paint(HWND hwnd) {
             text(dc, x + 20, height - 82, L"IPv4  " + widen(nic.ipv4) +
                  L"     IPv6  " + widen(nic.ipv6), muted, state.small);
         }
-    } else {
+    } else if (state.page == 1) {
         RECT box{x, 112, x + contentWidth, height - 30};
         fill(dc, box, panel);
         text(dc, x + 22, 132, L"ADAPTER", muted, state.small);
@@ -245,7 +250,9 @@ void paint(HWND hwnd) {
             text(dc, x + 22, y + 29, widen(sample.interface.name), muted, state.small);
             text(dc, x + contentWidth - 310, y + 10,
                  widen(sample.interface.ipv4), muted, state.regular);
-            text(dc, x + contentWidth - 135, y + 10, L"●  Connected", green, state.small);
+            text(dc, x + contentWidth - 135, y + 10,
+                 sample.interface.operational ? L"●  Connected" : L"○  Disconnected",
+                 sample.interface.operational ? green : muted, state.small);
             line_rect(dc, x + 20, y + 65, x + contentWidth - 20, y + 65, line);
             ++row;
         }
@@ -255,6 +262,43 @@ void paint(HWND hwnd) {
         }
         text(dc, x + 22, height - 64,
              L"Interface inventory is read from the Windows networking stack.",
+             muted, state.small);
+    } else {
+        std::vector<aevqor::network::LanDeviceSnapshot> devices;
+        bool discovery_failed = false;
+        std::wstring discovery_error;
+        {
+            std::lock_guard lock(state.mutex);
+            devices = state.devices;
+            discovery_failed = state.devices_error;
+            discovery_error = state.devices_error_text;
+        }
+        RECT box{x, 112, x + contentWidth, height - 30};
+        fill(dc, box, panel);
+        text(dc, x + 22, 132, L"IP ADDRESS", muted, state.small);
+        text(dc, x + 260, 132, L"MAC ADDRESS", muted, state.small);
+        text(dc, x + contentWidth - 250, 132, L"NEIGHBOR STATE", muted, state.small);
+        line_rect(dc, x + 20, 168, x + contentWidth - 20, 168, line);
+        int row = 0;
+        for (const auto& device : devices) {
+            const int y = 184 + row * 58;
+            text(dc, x + 22, y + 5, widen(device.ipv4), white, state.medium);
+            text(dc, x + 260, y + 5, widen(device.mac_address), muted, state.regular);
+            const std::wstring status = device.is_router
+                ? widen(device.state) + L"  ·  Router"
+                : widen(device.state);
+            text(dc, x + contentWidth - 250, y + 5, status,
+                 device.state == "Reachable" ? green : muted, state.small);
+            line_rect(dc, x + 20, y + 48, x + contentWidth - 20, y + 48, line);
+            ++row;
+        }
+        if (devices.empty()) {
+            text(dc, x + 24, 205, discovery_failed ? discovery_error :
+                 L"No IPv4 neighbors are currently present in the Windows cache.",
+                 muted, state.regular);
+        }
+        text(dc, x + 22, height - 64,
+             L"Passive discovery · Windows neighbor cache · not an exhaustive LAN scan.",
              muted, state.small);
     }
 
@@ -269,6 +313,7 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
     switch (message) {
     case WM_CREATE:
         SetTimer(hwnd, refresh_timer, 1000, nullptr);
+        SetTimer(hwnd, devices_timer, 5000, nullptr);
         state.session = std::make_unique<aevqor::network::MonitorSession>();
         state.session->start(std::chrono::seconds{1},
             [](const std::vector<aevqor::network::ThroughputSample>& samples) {
@@ -298,12 +343,28 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
             });
         return 0;
     case WM_TIMER:
+        if (wParam == devices_timer) {
+            try {
+                const auto devices = aevqor::network::NetworkMonitor{}.enumerate_lan_devices();
+                std::lock_guard lock(state.mutex);
+                state.devices = devices;
+                state.devices_error = false;
+                state.devices_error_text.clear();
+            } catch (const std::exception& e) {
+                const std::string message = e.what();
+                std::lock_guard lock(state.mutex);
+                state.devices_error = true;
+                state.devices_error_text.assign(message.begin(), message.end());
+            }
+        }
         InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     case WM_LBUTTONUP: {
         const int x = GET_X_LPARAM(lParam), y = GET_Y_LPARAM(lParam);
-        if (x < 236 && y >= 150 && y < 256) {
-            state.page = y < 212 ? 0 : 1;
+        if (x < 236 && y >= 150 && y < 308) {
+            state.page = (y - 160) / 52;
+            if (state.page < 0) state.page = 0;
+            if (state.page > 2) state.page = 2;
             InvalidateRect(hwnd, nullptr, TRUE);
         }
         return 0;
@@ -316,6 +377,7 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
     }
     case WM_DESTROY:
         KillTimer(hwnd, refresh_timer);
+        KillTimer(hwnd, devices_timer);
         if (state.session) { state.session->stop(); state.session.reset(); }
         PostQuitMessage(0);
         return 0;
@@ -325,6 +387,7 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
 }
 
 int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
+    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     state.regular = CreateFontW(-15, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
         DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
