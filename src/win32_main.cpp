@@ -402,7 +402,7 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
                     const std::string message = e.what();
                     std::lock_guard lock(state.mutex);
                     state.devices_error = true;
-                    state.devices_error_text.assign(message.begin(), message.end());
+                    state.devices_error_text = widen(message);
                 } catch (...) {
                     std::lock_guard lock(state.mutex);
                     state.devices_error = true;
@@ -435,7 +435,7 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
                 try { if (error) std::rethrow_exception(error); }
                 catch (const std::exception& e) {
                     const std::string what = e.what();
-                    message.assign(what.begin(), what.end());
+                    message = widen(what);
                 } catch (...) {}
                 std::lock_guard lock(state.mutex);
                 state.monitoring_error = true;
