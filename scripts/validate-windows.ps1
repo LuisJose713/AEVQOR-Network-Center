@@ -7,6 +7,12 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
+
+# Mantiene los acentos y símbolos correctamente en PowerShell y en los procesos hijos.
+$Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+[Console]::InputEncoding = $Utf8NoBom
+[Console]::OutputEncoding = $Utf8NoBom
+$OutputEncoding = $Utf8NoBom
 $root = Split-Path -Parent $PSScriptRoot
 $buildPath = Join-Path $root $BuildDirectory
 
