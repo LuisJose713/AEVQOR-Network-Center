@@ -1,0 +1,35 @@
+cmake_minimum_required(VERSION 3.24)
+
+project(AEVQORNetworkCenter
+    VERSION 0.1.0
+    DESCRIPTION "Native Windows network monitoring and diagnostics"
+    LANGUAGES CXX
+)
+
+if(NOT WIN32)
+    message(FATAL_ERROR "AEVQOR Network Center 0.1 currently targets Windows only.")
+endif()
+
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+add_library(network_core
+    src/network_monitor.cpp
+)
+target_include_directories(network_core PUBLIC include)
+target_compile_definitions(network_core PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
+target_link_libraries(network_core PUBLIC iphlpapi ws2_32)
+if(MSVC)
+    target_compile_options(network_core PRIVATE /W4 /permissive- /EHsc)
+endif()
+
+add_executable(network-monitor src/main.cpp)
+target_link_libraries(network-monitor PRIVATE network_core)
+
+include(CTest)
+if(BUILD_TESTING)
+    add_executable(network-core-tests tests/network_monitor_tests.cpp)
+    target_link_libraries(network-core-tests PRIVATE network_core)
+    add_test(NAME network-core-tests COMMAND network-core-tests)
+endif()
