@@ -272,12 +272,12 @@ void paint(HWND hwnd) {
         line_rect(dc, x + 20, 168, x + contentWidth - 20, 168, line);
         int row = 0;
         const int listTop = 176, listBottom = height - 92;
-        const int visibleRows = (std::max)(1, (listBottom - listTop) / 78);
+        const int visibleRows = (std::max)(1, (listBottom - listTop) / 100);
         const int maxOffset = (std::max)(0, static_cast<int>(interfaces.size()) - visibleRows);
         const int offset = (std::clamp)(state.scroll_offset, 0, maxOffset);
         IntersectClipRect(dc, x + 12, listTop, x + contentWidth - 12, listBottom);
         for (const auto& interface : interfaces) {
-            const int y = 184 + (row - offset) * 78;
+            const int y = 184 + (row - offset) * 100;
             text(dc, x + 22, y, widen(interface.description), white, state.medium);
             std::wstring details = widen(interface.name) + L"  ·  " +
                 widen(interface.connection_type);
@@ -288,13 +288,26 @@ void paint(HWND hwnd) {
             } else {
                 details += L"  ·  Velocidad no disponible";
             }
-            text(dc, x + 22, y + 29, details, muted, state.small);
+            text(dc, x + 22, y + 27, details, muted, state.small);
+            text(dc, x + 22, y + 49,
+                 L"Puerta de enlace  " + widen(interface.gateway_ipv4),
+                 muted, state.small);
+            std::wstring dns_details = L"DNS  ";
+            if (interface.dns_servers.empty()) {
+                dns_details += L"No informado";
+            } else {
+                for (std::size_t i = 0; i < interface.dns_servers.size(); ++i) {
+                    if (i != 0) dns_details += L"  ·  ";
+                    dns_details += widen(interface.dns_servers[i]);
+                }
+            }
+            text(dc, x + 22, y + 70, dns_details, muted, state.small);
             text(dc, x + contentWidth - 310, y + 10,
                  widen(interface.ipv4), muted, state.regular);
             text(dc, x + contentWidth - 135, y + 10,
                  interface.operational ? L"●  Conectado" : L"○  Desconectado",
                  interface.operational ? green : muted, state.small);
-            line_rect(dc, x + 20, y + 65, x + contentWidth - 20, y + 65, line);
+            line_rect(dc, x + 20, y + 88, x + contentWidth - 20, y + 88, line);
             ++row;
         }
         if (interfaces.empty()) {
