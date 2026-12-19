@@ -23,12 +23,22 @@ No simulated telemetry, cloud dependency, Java, or third-party runtime.
 
 ## Build locally
 
+From PowerShell, run the validation script:
+
+```powershell
+Set-ExecutionPolicy -Scope Process Bypass
+.\scripts\validate-windows.ps1
+```
+
+Or run CMake manually:
+
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
 cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
-.\build\Release\network-monitor.exe
 ```
+
+After a successful build, launch `build\Release\network-monitor.exe`. It prints live interface throughput until you press Ctrl+C.
 
 ## Monitoring API
 
