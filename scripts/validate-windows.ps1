@@ -28,15 +28,19 @@ try {
     & ctest --test-dir $buildPath -C $Configuration --output-on-failure
     if ($LASTEXITCODE -ne 0) { throw "Tests failed ($LASTEXITCODE)." }
 
-    $executable = Join-Path $buildPath "$Configuration\network-monitor.exe"
-    if (-not (Test-Path $executable)) {
-        throw "Build completed but expected executable was not found: $executable"
+    $desktopExecutable = Join-Path $buildPath "$Configuration\aevqor-network-center.exe"
+    $consoleExecutable = Join-Path $buildPath "$Configuration\network-monitor.exe"
+    foreach ($executable in @($desktopExecutable, $consoleExecutable)) {
+        if (-not (Test-Path $executable)) {
+            throw "Build completed but expected executable was not found: $executable"
+        }
     }
 
     Write-Host ""
     Write-Host "Build and tests completed successfully."
-    Write-Host "Executable: $executable"
-    Write-Host "Run it manually; press Ctrl+C to stop live monitoring."
+    Write-Host "Desktop: $desktopExecutable"
+    Write-Host "Console: $consoleExecutable"
+    Write-Host "Launch the desktop application to inspect the dashboard."
 }
 finally {
     Pop-Location
