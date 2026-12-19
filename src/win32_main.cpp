@@ -23,6 +23,9 @@ constexpr COLORREF white = RGB(235, 242, 250);
 constexpr COLORREF cyan = RGB(58, 205, 226);
 constexpr COLORREF green = RGB(77, 214, 151);
 constexpr COLORREF blue = RGB(89, 145, 255);
+constexpr COLORREF violet = RGB(145, 116, 255);
+constexpr COLORREF surface = RGB(20, 28, 41);
+constexpr COLORREF border = RGB(37, 49, 66);
 constexpr UINT_PTR refresh_timer = 1;
 constexpr UINT devices_updated_message = WM_APP + 1;
 constexpr UINT diagnostics_updated_message = WM_APP + 2;
@@ -106,15 +109,23 @@ void line_rect(HDC dc, int x1, int y1, int x2, int y2, COLORREF color) {
 
 void metric_card(HDC dc, RECT r, const wchar_t* label, const std::wstring& value,
                  const wchar_t* unit, COLORREF accent, const wchar_t* footnote) {
-    fill(dc, r, panel);
-    text(dc, r.left + 20, r.top + 16, label, muted, state.small);
+    fill(dc, r, surface, 10);
+    HPEN edge = CreatePen(PS_SOLID, 1, border);
+    auto old_edge = SelectObject(dc, edge);
+    auto old_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+    RoundRect(dc, r.left, r.top, r.right, r.bottom, 10, 10);
+    SelectObject(dc, old_brush);
+    SelectObject(dc, old_edge);
+    DeleteObject(edge);
+    RECT accent_bar{r.left + 18, r.top + 18, r.left + 22, r.top + 48};
+    fill(dc, accent_bar, accent, 3);
+    text(dc, r.left + 34, r.top + 15, label, muted, state.small);
     text(dc, r.left + 20, r.top + 48, value, white, state.heading);
     SIZE size{};
     GetTextExtentPoint32W(dc, value.c_str(), static_cast<int>(value.size()), &size);
     text(dc, r.left + 26 + size.cx, r.top + 55, unit, muted, state.regular);
-    RECT stripe{r.left + 20, r.bottom - 22, r.left + 42, r.bottom - 18};
-    fill(dc, stripe, accent, 4);
-    text(dc, r.left + 52, r.bottom - 29, footnote, muted, state.small);
+    line_rect(dc, r.left + 18, r.bottom - 38, r.right - 18, r.bottom - 38, border);
+    text(dc, r.left + 20, r.bottom - 31, footnote, muted, state.small);
 }
 
 void draw_chart(HDC dc, RECT r) {
@@ -164,29 +175,33 @@ void draw_chart(HDC dc, RECT r) {
 
 void draw_sidebar(HDC dc, int height) {
     RECT side{0, 0, 236, height};
-    fill(dc, side, RGB(13, 19, 29), 0);
-    text(dc, 24, 24, L"AEVQOR", white, state.heading);
-    text(dc, 25, 58, L"CENTRO DE RED", cyan, state.small);
-    line_rect(dc, 20, 103, 216, 103, line);
-    text(dc, 24, 126, L"ÁREAS DE TRABAJO", muted, state.small);
-    const wchar_t* labels[] = {L"Resumen", L"Interfaces", L"Dispositivos LAN", L"Diagnóstico"};
+    fill(dc, side, RGB(11, 16, 25), 0);
+    RECT brand_mark{22, 25, 27, 58};
+    fill(dc, brand_mark, cyan, 2);
+    text(dc, 39, 20, L"AEVQOR", white, state.heading);
+    text(dc, 40, 55, L"NETWORK CENTER", cyan, state.small);
+    text(dc, 22, 101, L"ESPACIO DE TRABAJO", muted, state.small);
+    line_rect(dc, 20, 126, 216, 126, line);
+    text(dc, 22, 149, L"MONITOREO", muted, state.small);
+    const wchar_t* labels[] = {L"Vista general", L"Interfaces", L"Red local", L"Diagnóstico"};
     const wchar_t* glyphs[] = {L"◫", L"▦", L"⌘", L"⌁"};
     for (int i = 0; i < 4; ++i) {
-        RECT item{12, 160 + i * 52, 224, 204 + i * 52};
-        if (state.page == i) fill(dc, item, RGB(27, 47, 65), 9);
-        text(dc, 28, 165 + i * 52, glyphs[i], state.page == i ? cyan : muted, state.medium);
-        text(dc, 60, 165 + i * 52, labels[i], state.page == i ? white : muted, state.medium);
+        RECT item{12, 177 + i * 56, 224, 223 + i * 56};
         if (state.page == i) {
-            RECT marker{12, 170 + i * 52, 15, 194 + i * 52};
+            fill(dc, item, RGB(25, 43, 61), 8);
+            RECT marker{12, 188 + i * 56, 15, 212 + i * 56};
             fill(dc, marker, cyan, 2);
         }
+        text(dc, 29, 183 + i * 56, glyphs[i], state.page == i ? cyan : muted, state.medium);
+        text(dc, 61, 183 + i * 56, labels[i], state.page == i ? white : muted, state.medium);
     }
-    RECT status{18, height - 92, 218, height - 28};
-    fill(dc, status, panel);
-    RECT dot{34, height - 67, 42, height - 59};
+    RECT status{16, height - 104, 220, height - 22};
+    fill(dc, status, panel, 9);
+    RECT dot{30, height - 79, 38, height - 71};
     fill(dc, dot, green, 4);
-    text(dc, 52, height - 76, L"MONITOREO LOCAL", muted, state.small);
-    text(dc, 34, height - 49, L"Windows · Nativo", white, state.small);
+    text(dc, 48, height - 88, L"SISTEMA OPERATIVO", muted, state.small);
+    text(dc, 30, height - 59, L"Windows · Nativo", white, state.medium);
+    text(dc, 30, height - 34, L"Procesamiento local", muted, state.small);
 }
 
 void paint(HWND hwnd) {
@@ -210,9 +225,14 @@ void paint(HWND hwnd) {
         (state.page == 1 ? L"Adaptadores físicos y virtuales detectados por Windows." :
          (state.page == 2 ? L"Dispositivos registrados en la caché de vecinos de Windows." :
           L"Pruebas ICMP por adaptador: gateway local y alcance IPv4 externo."));
-    text(dc, x, 24, page_title, white, state.heading);
-    text(dc, x, 61, page_subtitle, muted, state.regular);
-    text(dc, width - 190, 28, L"EN VIVO  ●", green, state.small);
+    text(dc, x, 22, page_title, white, state.heading);
+    text(dc, x, 59, page_subtitle, muted, state.regular);
+    RECT live_chip{width - 190, 25, width - 34, 57};
+    fill(dc, live_chip, RGB(19, 43, 39), 8);
+    RECT live_dot{width - 174, 37, width - 166, 45};
+    fill(dc, live_dot, green, 4);
+    text(dc, width - 157, 27, L"MONITOREO EN VIVO", green, state.small);
+    line_rect(dc, x, 91, width - 34, 91, border);
 
     std::vector<aevqor::network::ThroughputSample> samples;
     bool hasSample = false, failed = false;
@@ -254,16 +274,17 @@ void paint(HWND hwnd) {
         const int chartTop = compact ? 398 : 258;
         draw_chart(dc, {x, chartTop, x + contentWidth, height - 198});
         RECT box{x, height - 174, x + contentWidth, height - 30};
-        fill(dc, box, panel);
-        text(dc, x + 20, height - 160, L"Conexión activa", white, state.medium);
+        fill(dc, box, surface, 10);
+        text(dc, x + 20, height - 160, L"INTERFAZ PRINCIPAL", cyan, state.small);
+        text(dc, x + 20, height - 130, L"Conexión activa", white, state.medium);
         if (samples.empty()) {
             text(dc, x + 20, height - 112,
                  failed ? error : L"Esperando datos de las interfaces de red de Windows…",
                  muted, state.regular);
         } else {
             const auto& nic = samples.front().interface;
-            text(dc, x + 20, height - 116, widen(nic.description), white, state.regular);
-            text(dc, x + 20, height - 82, L"IPv4  " + widen(nic.ipv4) +
+            text(dc, x + 20, height - 121, widen(nic.description), white, state.medium);
+            text(dc, x + 20, height - 88, L"IPv4  " + widen(nic.ipv4) +
                  L"     IPv6  " + widen(nic.ipv6), muted, state.small);
         }
     } else if (state.page == 1) {
@@ -273,7 +294,14 @@ void paint(HWND hwnd) {
             interfaces = state.interfaces;
         }
         RECT box{x, 112, x + contentWidth, height - 30};
-        fill(dc, box, panel);
+        fill(dc, box, surface, 10);
+        HPEN box_edge = CreatePen(PS_SOLID, 1, border);
+        auto old_box_edge = SelectObject(dc, box_edge);
+        auto old_box_brush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+        RoundRect(dc, box.left, box.top, box.right, box.bottom, 10, 10);
+        SelectObject(dc, old_box_brush);
+        SelectObject(dc, old_box_edge);
+        DeleteObject(box_edge);
         text(dc, x + 22, 132, L"ADAPTADOR", muted, state.small);
         text(dc, x + contentWidth - 310, 132, L"DIRECCIÓN IPv4", muted, state.small);
         text(dc, x + contentWidth - 135, 132, L"ESTADO", muted, state.small);
@@ -638,7 +666,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     state.medium = CreateFontW(-15, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
         DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
-    state.heading = CreateFontW(-25, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+    state.heading = CreateFontW(-27, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
         DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
     state.small = CreateFontW(-11, 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE,
