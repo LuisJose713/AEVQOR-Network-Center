@@ -11,7 +11,7 @@ Native Windows network monitoring and diagnostics, with a custom dark desktop da
 - Run repeated sampling on a dedicated C++20 worker thread.
 - Stop the worker safely and report worker exceptions through a callback.
 - Keep the monitoring core independent from the desktop UI.
-- Provide a native Win32 dashboard with Overview and Network Interfaces views.
+- Provide a native Win32 dashboard with Overview, Network Interfaces, and LAN Devices views.
 - Display live throughput and adapter details from real Windows counters; no fabricated metrics.
 - Show IPv4 neighbors already present in the Windows neighbor cache, including IP, MAC, cache state, and router flag.
 
