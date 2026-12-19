@@ -14,18 +14,18 @@
 #include <vector>
 
 namespace {
-constexpr COLORREF bg = RGB(14, 17, 23);
-constexpr COLORREF panel = RGB(22, 27, 35);
-constexpr COLORREF panel2 = RGB(28, 34, 43);
-constexpr COLORREF line = RGB(43, 51, 62);
-constexpr COLORREF muted = RGB(145, 155, 169);
+constexpr COLORREF bg = RGB(12, 16, 22);
+constexpr COLORREF panel = RGB(19, 25, 34);
+constexpr COLORREF panel2 = RGB(25, 33, 44);
+constexpr COLORREF line = RGB(39, 49, 62);
+constexpr COLORREF muted = RGB(153, 166, 183);
 constexpr COLORREF white = RGB(238, 241, 245);
-constexpr COLORREF cyan = RGB(87, 177, 190);
+constexpr COLORREF cyan = RGB(91, 201, 210);
 constexpr COLORREF green = RGB(104, 190, 145);
 constexpr COLORREF blue = RGB(112, 151, 210);
 constexpr COLORREF violet = RGB(151, 139, 194);
-constexpr COLORREF surface = RGB(25, 31, 40);
-constexpr COLORREF border = RGB(46, 55, 67);
+constexpr COLORREF surface = RGB(21, 28, 38);
+constexpr COLORREF border = RGB(43, 55, 71);
 constexpr UINT_PTR refresh_timer = 1;
 constexpr UINT devices_updated_message = WM_APP + 1;
 constexpr UINT diagnostics_updated_message = WM_APP + 2;
@@ -174,34 +174,35 @@ void draw_chart(HDC dc, RECT r) {
 }
 
 void draw_sidebar(HDC dc, int height) {
-    RECT side{0, 0, 248, height};
-    fill(dc, side, RGB(11, 16, 25), 0);
-    RECT brand_mark{24, 27, 28, 59};
+    RECT side{0, 0, 240, height};
+    fill(dc, side, RGB(10, 15, 23), 0);
+    line_rect(dc, 239, 0, 239, height, RGB(34, 44, 58));
+    RECT brand_mark{22, 27, 26, 59};
     fill(dc, brand_mark, cyan, 2);
-    text(dc, 40, 22, L"AEVQOR", white, state.heading);
-    text(dc, 41, 57, L"NETWORK CENTER  /  DESKTOP", muted, state.small);
-    text(dc, 22, 101, L"ESPACIO DE TRABAJO", muted, state.small);
-    line_rect(dc, 22, 128, 226, 128, line);
+    text(dc, 38, 22, L"AEVQOR", white, state.heading);
+    text(dc, 39, 57, L"NETWORK CENTER", muted, state.small);
+    text(dc, 22, 103, L"WORKSPACE", muted, state.small);
+    line_rect(dc, 22, 129, 218, 129, line);
     text(dc, 22, 149, L"MONITOREO", muted, state.small);
     const wchar_t* labels[] = {L"Vista general", L"Interfaces", L"Red local", L"Diagnóstico"};
-    const wchar_t* glyphs[] = {L"◫", L"▦", L"⌘", L"⌁"};
+    const wchar_t* glyphs[] = {L"01", L"02", L"03", L"04"};
     for (int i = 0; i < 4; ++i) {
-        RECT item{14, 174 + i * 58, 232, 222 + i * 58};
+        RECT item{12, 174 + i * 58, 226, 222 + i * 58};
         if (state.page == i) {
             fill(dc, item, RGB(25, 43, 61), 8);
             RECT marker{14, 186 + i * 58, 17, 210 + i * 58};
             fill(dc, marker, cyan, 2);
         }
-        text(dc, 32, 181 + i * 58, glyphs[i], state.page == i ? cyan : muted, state.medium);
+        text(dc, 27, 181 + i * 58, glyphs[i], state.page == i ? cyan : RGB(105, 120, 139), state.small);
         text(dc, 66, 181 + i * 58, labels[i], state.page == i ? white : muted, state.medium);
     }
-    RECT status{16, height - 104, 220, height - 22};
-    fill(dc, status, panel, 9);
-    RECT dot{30, height - 79, 38, height - 71};
-    fill(dc, dot, green, 4);
-    text(dc, 48, height - 88, L"SISTEMA OPERATIVO", muted, state.small);
-    text(dc, 30, height - 59, L"Windows · Nativo", white, state.medium);
-    text(dc, 30, height - 34, L"Procesamiento local", muted, state.small);
+    RECT status{14, height - 105, 224, height - 18};
+    fill(dc, status, RGB(17, 24, 33), 9);
+    RECT dot{29, height - 79, 35, height - 73};
+    fill(dc, dot, cyan, 3);
+    text(dc, 46, height - 88, L"ENTORNO LOCAL", muted, state.small);
+    text(dc, 29, height - 61, L"Windows nativo", white, state.medium);
+    text(dc, 29, height - 35, L"Sin nube obligatoria", muted, state.small);
 }
 
 void paint(HWND hwnd) {
@@ -217,7 +218,7 @@ void paint(HWND hwnd) {
     DeleteObject(background);
 
     draw_sidebar(dc, height);
-    const int x = 286, contentWidth = (std::max)(320, width - x - 42);
+    const int x = 270, contentWidth = (std::max)(320, width - x - 38);
     const wchar_t* page_title = state.page == 0 ? L"Resumen de red" :
         (state.page == 1 ? L"Interfaces de red" :
          (state.page == 2 ? L"Dispositivos de red local" : L"Diagnóstico de conectividad"));
@@ -670,7 +671,7 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
     case WM_MOUSEWHEEL: {
         POINT cursor{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
         ScreenToClient(hwnd, &cursor);
-        if (cursor.x >= 248 && state.page != 0) {
+        if (cursor.x >= 240 && state.page != 0) {
             const int direction = GET_WHEEL_DELTA_WPARAM(wParam) > 0 ? -3 : 3;
             state.scroll_offset = (std::max)(0, state.scroll_offset + direction);
             InvalidateRect(hwnd, nullptr, FALSE);
@@ -709,10 +710,10 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     state.medium = CreateFontW(-15, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
         DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
-    state.heading = CreateFontW(-27, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+    state.heading = CreateFontW(-29, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
         DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
-    state.small = CreateFontW(-11, 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE,
+    state.small = CreateFontW(-12, 0, 0, 0, FW_MEDIUM, FALSE, FALSE, FALSE,
         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS, CLEARTYPE_QUALITY,
         DEFAULT_PITCH | FF_DONTCARE, L"Segoe UI");
 
