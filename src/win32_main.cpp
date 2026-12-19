@@ -50,6 +50,7 @@ struct AppState {
     bool monitoring_error{};
     std::wstring error;
     int page{};
+    int scroll_offset{};
     HFONT regular{};
     HFONT medium{};
     HFONT heading{};
@@ -194,7 +195,7 @@ void paint(HWND hwnd) {
     DeleteObject(background);
 
     draw_sidebar(dc, height);
-    const int x = 270, contentWidth = width - x - 34;
+    const int x = 270, contentWidth = (std::max)(320, width - x - 34);
     const wchar_t* page_title = state.page == 0 ? L"Resumen de red" :
         (state.page == 1 ? L"Interfaces de red" : L"Dispositivos de red local");
     const wchar_t* page_subtitle = state.page == 0 ? L"El estado de tu conexión, de un vistazo." :
@@ -219,22 +220,30 @@ void paint(HWND hwnd) {
             down += s.download_megabits_per_second();
             up += s.upload_megabits_per_second();
         }
-        const int gap = 16, cardW = (contentWidth - gap * 3) / 4;
+        const int gap = 16;
+        const bool compact = contentWidth < 900;
+        const int columns = compact ? 2 : 4;
+        const int cardW = (contentWidth - gap * (columns - 1)) / columns;
+        const int cardH = 126;
         const int top = 112;
-        metric_card(dc, {x, top, x + cardW, top + 126}, L"DESCARGA",
+        const int secondRow = compact ? 1 : 0;
+        metric_card(dc, {x, top, x + cardW, top + cardH}, L"DESCARGA",
                     hasSample ? std::to_wstring(down).substr(0, 5) : L"—", L"Mbps", cyan,
                     L"Velocidad actual");
-        metric_card(dc, {x + cardW + gap, top, x + 2 * cardW + gap, top + 126},
+        metric_card(dc, {x + cardW + gap, top, x + 2 * cardW + gap, top + cardH},
                     L"SUBIDA", hasSample ? std::to_wstring(up).substr(0, 5) : L"—",
                     L"Mbps", blue, L"Velocidad actual");
-        metric_card(dc, {x + 2 * (cardW + gap), top, x + 3 * cardW + 2 * gap, top + 126},
+        const int thirdX = compact ? x : x + 2 * (cardW + gap);
+        const int fourthX = compact ? x + cardW + gap : x + 3 * (cardW + gap);
+        const int secondTop = top + (compact ? cardH + gap : 0);
+        metric_card(dc, {thirdX, secondTop, thirdX + cardW, secondTop + cardH},
                     L"ADAPTADORES", std::to_wstring(samples.size()), L"activos", green,
                     L"Detectados por Windows");
-        metric_card(dc, {x + 3 * (cardW + gap), top, x + 4 * cardW + 3 * gap, top + 126},
+        metric_card(dc, {fourthX, secondTop, fourthX + cardW, secondTop + cardH},
                     L"MONITOREO", failed ? L"Error" : (hasSample ? L"Activo" : L"Iniciando"),
                     L"", failed ? RGB(255, 115, 115) : green, L"Sesión local");
 
-        const int chartTop = 258;
+        const int chartTop = compact ? 398 : 258;
         draw_chart(dc, {x, chartTop, x + contentWidth, height - 198});
         RECT box{x, height - 174, x + contentWidth, height - 30};
         fill(dc, box, panel);
@@ -262,8 +271,13 @@ void paint(HWND hwnd) {
         text(dc, x + contentWidth - 135, 132, L"ESTADO", muted, state.small);
         line_rect(dc, x + 20, 168, x + contentWidth - 20, 168, line);
         int row = 0;
+        const int listTop = 176, listBottom = height - 92;
+        const int visibleRows = (std::max)(1, (listBottom - listTop) / 78);
+        const int maxOffset = (std::max)(0, static_cast<int>(interfaces.size()) - visibleRows);
+        const int offset = (std::clamp)(state.scroll_offset, 0, maxOffset);
+        IntersectClipRect(dc, x + 12, listTop, x + contentWidth - 12, listBottom);
         for (const auto& interface : interfaces) {
-            const int y = 184 + row * 78;
+            const int y = 184 + (row - offset) * 78;
             text(dc, x + 22, y, widen(interface.description), white, state.medium);
             text(dc, x + 22, y + 29, widen(interface.name), muted, state.small);
             text(dc, x + contentWidth - 310, y + 10,
@@ -278,8 +292,9 @@ void paint(HWND hwnd) {
             text(dc, x + 24, 205, failed ? error :
                  L"Windows aún no ha informado de ningún adaptador de red.", muted, state.regular);
         }
+        SelectClipRgn(dc, nullptr);
         text(dc, x + 22, height - 64,
-             L"Inventario completo · incluye interfaces desconectadas.",
+             L"Inventario completo · incluye interfaces desconectadas · usa la rueda para desplazarte.",
              muted, state.small);
     } else {
         std::vector<LanHistoryEntry> history;
@@ -304,9 +319,14 @@ void paint(HWND hwnd) {
         text(dc, x + contentWidth - 250, 132, L"ÚLTIMA DETECCIÓN", muted, state.small);
         line_rect(dc, x + 20, 168, x + contentWidth - 20, 168, line);
         int row = 0;
+        const int listTop = 176, listBottom = height - 92;
+        const int visibleRows = (std::max)(1, (listBottom - listTop) / 58);
+        const int maxOffset = (std::max)(0, static_cast<int>(history.size()) - visibleRows);
+        const int offset = (std::clamp)(state.scroll_offset, 0, maxOffset);
+        IntersectClipRect(dc, x + 12, listTop, x + contentWidth - 12, listBottom);
         const auto now = std::chrono::system_clock::now();
         for (const auto& entry : history) {
-            const int y = 184 + row * 58;
+            const int y = 184 + (row - offset) * 58;
             text(dc, x + 22, y + 5, widen(entry.device.ipv4), white, state.medium);
             text(dc, x + 245, y + 5, widen(entry.device.mac_address), muted, state.regular);
             const auto age = std::chrono::duration_cast<std::chrono::seconds>(
@@ -334,9 +354,10 @@ void paint(HWND hwnd) {
                  L"No se han detectado vecinos IPv4 durante esta sesión.",
                  muted, state.regular);
         }
+        SelectClipRgn(dc, nullptr);
         const std::wstring summary = L"Historial de sesión · " +
             std::to_wstring(active_count) + L" en caché · " +
-            std::to_wstring(history.size()) + L" observados";
+            std::to_wstring(history.size()) + L" observados · usa la rueda para desplazarte";
         text(dc, x + 22, height - 64, summary, muted, state.small);
     }
 
@@ -452,16 +473,25 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
         const int x = GET_X_LPARAM(lParam), y = GET_Y_LPARAM(lParam);
         if (x < 236 && y >= 150 && y < 308) {
             state.page = (y - 160) / 52;
+            state.scroll_offset = 0;
             if (state.page < 0) state.page = 0;
             if (state.page > 2) state.page = 2;
             InvalidateRect(hwnd, nullptr, TRUE);
         }
         return 0;
     }
+    case WM_MOUSEWHEEL: {
+        if (GET_X_LPARAM(lParam) >= 236) {
+            const int direction = GET_WHEEL_DELTA_WPARAM(wParam) > 0 ? -3 : 3;
+            state.scroll_offset = (std::max)(0, state.scroll_offset + direction);
+            InvalidateRect(hwnd, nullptr, FALSE);
+        }
+        return 0;
+    }
     case WM_GETMINMAXINFO: {
         auto info = reinterpret_cast<MINMAXINFO*>(lParam);
         info->ptMinTrackSize.x = 900;
-        info->ptMinTrackSize.y = 620;
+        info->ptMinTrackSize.y = 700;
         return 0;
     }
     case WM_DESTROY:
