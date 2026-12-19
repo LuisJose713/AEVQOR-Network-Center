@@ -402,17 +402,19 @@ void paint(HWND hwnd) {
         }
         RECT box{x, 112, x + contentWidth, height - 30};
         fill(dc, box, panel);
-        text(dc, x + 22, 132, L"ADAPTADOR / DIRECCIÓN LOCAL", muted, state.small);
-        text(dc, x + contentWidth - 470, 132, L"GATEWAY · LATENCIA / PÉRDIDA", muted, state.small);
-        text(dc, x + contentWidth - 230, 132, L"IPv4 EXTERNA", muted, state.small);
+        text(dc, x + 22, 132, L"ADAPTADOR · RESULTADOS DE CONECTIVIDAD", muted, state.small);
         line_rect(dc, x + 20, 168, x + contentWidth - 20, 168, line);
         auto probe_text = [](const aevqor::network::ProbeResult& probe) {
             using aevqor::network::ProbeStatus;
             if (probe.status == ProbeStatus::unavailable) return std::wstring(L"No disponible");
-            if (probe.status == ProbeStatus::error) return std::wstring(L"Error ") + std::to_wstring(probe.system_error);
-            if (probe.status == ProbeStatus::no_response) return std::wstring(L"Sin respuesta ICMP · 100% pérdida");
+            if (probe.status == ProbeStatus::error)
+                return std::wstring(L"Error del sistema ") + std::to_wstring(probe.system_error);
+            if (probe.status == ProbeStatus::no_response)
+                return std::wstring(L"Sin respuesta ICMP · ") +
+                    std::to_wstring(probe.packets_sent) + L" solicitudes";
             return std::to_wstring(probe.average_latency_ms).substr(0, 5) +
-                L" ms · " + std::to_wstring(probe.packet_loss_percent).substr(0, 4) + L"% pérdida";
+                L" ms promedio · " +
+                std::to_wstring(probe.packet_loss_percent).substr(0, 4) + L"% pérdida";
         };
         int row = 0;
         const int listTop = 176, listBottom = height - 92;
@@ -422,23 +424,18 @@ void paint(HWND hwnd) {
         IntersectClipRect(dc, x + 12, listTop, x + contentWidth - 12, listBottom);
         for (const auto& item : diagnostics) {
             const int y = 184 + (row - offset) * 112;
-            text(dc, x + 22, y + 2, widen(item.interface_name), white, state.medium);
-            text(dc, x + 22, y + 29, widen(item.local_ipv4) + L"  ·  Índice " +
+            text(dc, x + 22, y + 1, widen(item.interface_name), white, state.medium);
+            text(dc, x + 22, y + 27, widen(item.local_ipv4) + L"  ·  Índice " +
                  std::to_wstring(item.interface_index), muted, state.small);
-            text(dc, x + contentWidth - 470, y + 2,
-                 L"Gateway " + probe_text(item.gateway),
-                 item.gateway.status == aevqor::network::ProbeStatus::success ? green : muted,
-                 state.regular);
-            text(dc, x + contentWidth - 470, y + 31,
-                 L"Destino 1.1.1.1  " + probe_text(item.internet),
-                 item.internet.status == aevqor::network::ProbeStatus::success ? cyan : muted,
-                 state.regular);
-            text(dc, x + 22, y + 57,
-                 L"Prueba por esta interfaz · " +
-                 std::to_wstring(item.gateway.packets_received) + L"/" +
-                 std::to_wstring(item.gateway.packets_sent) + L" respuestas al gateway",
-                 muted, state.small);
-            line_rect(dc, x + 20, y + 92, x + contentWidth - 20, y + 92, line);
+            const auto gateway_color =
+                item.gateway.status == aevqor::network::ProbeStatus::success ? green : muted;
+            const auto internet_color =
+                item.internet.status == aevqor::network::ProbeStatus::success ? cyan : muted;
+            text(dc, x + 22, y + 52, L"Gateway  " + probe_text(item.gateway),
+                 gateway_color, state.regular);
+            text(dc, x + 22, y + 77, L"IPv4 externo · 1.1.1.1  " + probe_text(item.internet),
+                 internet_color, state.regular);
+            line_rect(dc, x + 20, y + 100, x + contentWidth - 20, y + 100, line);
             ++row;
         }
         if (diagnostics.empty()) {
