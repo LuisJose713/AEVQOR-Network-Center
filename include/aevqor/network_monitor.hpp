@@ -1,8 +1,13 @@
 #pragma once
 
+#include <atomic>
 #include <chrono>
 #include <cstdint>
+#include <exception>
+#include <functional>
+#include <mutex>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace aevqor::network {
@@ -32,6 +37,32 @@ public:
     [[nodiscard]] std::vector<InterfaceSnapshot> enumerate_interfaces() const;
     [[nodiscard]] std::vector<ThroughputSample> sample(
         std::chrono::milliseconds interval = std::chrono::seconds{1}) const;
+};
+
+// Runs sampling on a dedicated worker thread. Callbacks execute on that worker;
+// GUI clients must dispatch UI updates to their UI thread.
+class MonitorSession final {
+public:
+    using SampleCallback = std::function<void(const std::vector<ThroughputSample>&)>;
+    using ErrorCallback = std::function<void(std::exception_ptr)>;
+
+    MonitorSession() = default;
+    ~MonitorSession();
+
+    MonitorSession(const MonitorSession&) = delete;
+    MonitorSession& operator=(const MonitorSession&) = delete;
+
+    void start(std::chrono::milliseconds interval,
+               SampleCallback on_sample,
+               ErrorCallback on_error = {});
+    void stop();
+    [[nodiscard]] bool running() const noexcept;
+
+private:
+    NetworkMonitor monitor_;
+    std::atomic_bool running_{false};
+    std::mutex mutex_;
+    std::jthread worker_;
 };
 
 } // namespace aevqor::network
