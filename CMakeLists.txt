@@ -15,7 +15,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 if(MSVC)
-    # Interpret every C++ source file as UTF-8, including console and test targets.
+    # Interpreta todos los archivos C++ como UTF-8, incluidos consola y pruebas.
     add_compile_options(/utf-8)
 endif()
 
