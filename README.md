@@ -25,7 +25,7 @@ Sin métricas simuladas, servicios en la nube, Java ni dependencias de ejecució
 ## Requisitos
 
 - Windows 10/11
-- Visual Studio 2022 with Desktop development with C++
+- Visual Studio 2022 con la carga de trabajo Desarrollo para el escritorio con C++
 - CMake 3.24+
 - Windows SDK
 
@@ -46,7 +46,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Después de compilar correctamente, inicia `build\Release\aevqor-network-center.exe` for the desktop dashboard. La herramienta de consola estará disponible como `build\Release\network-monitor.exe`.
+Después de compilar correctamente, inicia `build\Release\aevqor-network-center.exe` para abrir el panel de escritorio. La herramienta de consola estará disponible como `build\Release\network-monitor.exe`.
 
 ## API de monitoreo
 
