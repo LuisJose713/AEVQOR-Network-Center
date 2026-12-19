@@ -27,10 +27,10 @@ struct AdapterAddressesDeleter {
 };
 
 std::string utf8(const wchar_t* value) {
-    if (!value || *value == L'\\0') return {};
+    if (!value || *value == L'\0') return {};
     const int required = WideCharToMultiByte(CP_UTF8, 0, value, -1, nullptr, 0, nullptr, nullptr);
     if (required <= 1) return {};
-    std::string result(static_cast<std::size_t>(required), '\\0');
+    std::string result(static_cast<std::size_t>(required), '\0');
     if (WideCharToMultiByte(CP_UTF8, 0, value, -1, result.data(), required, nullptr, nullptr) == 0) {
         return {};
     }
@@ -142,7 +142,7 @@ std::vector<ThroughputSample> NetworkMonitor::sample(std::chrono::milliseconds i
         const auto it = previous.find(current.index);
         if (it == previous.end() || !current.operational || !it->second.operational) continue;
 
-        // Counter reset or wrap: report zero for this interval instead of a false traffic spike.
+        // Counter reset or wrap: report zero rather than a false traffic spike.
         const auto rx = current.received_bytes >= it->second.received_bytes
             ? current.received_bytes - it->second.received_bytes : 0;
         const auto tx = current.sent_bytes >= it->second.sent_bytes
@@ -151,6 +151,64 @@ std::vector<ThroughputSample> NetworkMonitor::sample(std::chrono::milliseconds i
         samples.push_back({current, static_cast<double>(rx) / seconds, static_cast<double>(tx) / seconds});
     }
     return samples;
+}
+
+MonitorSession::~MonitorSession() {
+    stop();
+}
+
+void MonitorSession::start(std::chrono::milliseconds interval,
+                           SampleCallback on_sample,
+                           ErrorCallback on_error) {
+    if (interval <= std::chrono::milliseconds::zero()) {
+        throw std::invalid_argument("Sampling interval must be positive.");
+    }
+    if (!on_sample) {
+        throw std::invalid_argument("A sample callback is required.");
+    }
+
+    std::lock_guard lock(mutex_);
+    if (worker_.joinable() || running_.load()) {
+        throw std::logic_error("Monitor session is already running; stop it before restarting.");
+    }
+
+    running_.store(true);
+    worker_ = std::jthread([this, interval, callback = std::move(on_sample),
+                            error_callback = std::move(on_error)](std::stop_token token) mutable {
+        try {
+            while (!token.stop_requested()) {
+                auto samples = monitor_.sample(interval);
+                if (token.stop_requested()) break;
+                callback(samples);
+            }
+        } catch (...) {
+            if (error_callback) {
+                try { error_callback(std::current_exception()); }
+                catch (...) { /* Never allow client callback exceptions to escape the worker. */ }
+            }
+        }
+        running_.store(false);
+    });
+}
+
+void MonitorSession::stop() {
+    std::jthread worker;
+    {
+        std::lock_guard lock(mutex_);
+        if (!worker_.joinable()) {
+            running_.store(false);
+            return;
+        }
+        worker_.request_stop();
+        worker = std::move(worker_);
+    }
+    if (worker.joinable() && worker.get_id() != std::this_thread::get_id()) {
+        worker.join();
+    }
+}
+
+bool MonitorSession::running() const noexcept {
+    return running_.load();
 }
 
 } // namespace aevqor::network
