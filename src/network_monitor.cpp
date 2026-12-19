@@ -5,50 +5,52 @@
 #define NOMINMAX
 #endif
 #include <winsock2.h>
-#include <iphlpapi.h>
 #include <ws2tcpip.h>
+#include <iphlpapi.h>
 #include <netioapi.h>
 
-#include <algorithm>
-#include <cmath>
+#include <chrono>
+#include <cstdlib>
 #include <memory>
 #include <stdexcept>
 #include <thread>
 #include <unordered_map>
 #include <utility>
 
-#pragma comment(lib, "iphlpapi.lib")
-#pragma comment(lib, "ws2_32.lib")
-
 namespace aevqor::network {
 namespace {
 
 struct AdapterAddressesDeleter {
     void operator()(IP_ADAPTER_ADDRESSES* value) const noexcept {
-        if (value) free(value);
+        std::free(value);
     }
 };
 
 std::string utf8(const wchar_t* value) {
-    if (!value || *value == L'\0') return {};
+    if (!value || *value == L'\\0') return {};
     const int required = WideCharToMultiByte(CP_UTF8, 0, value, -1, nullptr, 0, nullptr, nullptr);
     if (required <= 1) return {};
-    std::string result(static_cast<std::size_t>(required - 1), '\0');
-    WideCharToMultiByte(CP_UTF8, 0, value, -1, result.data(), required, nullptr, nullptr);
+    std::string result(static_cast<std::size_t>(required), '\\0');
+    if (WideCharToMultiByte(CP_UTF8, 0, value, -1, result.data(), required, nullptr, nullptr) == 0) {
+        return {};
+    }
+    result.resize(static_cast<std::size_t>(required - 1));
     return result;
 }
 
 std::string address_to_string(const SOCKADDR* address) {
     if (!address) return {};
     wchar_t buffer[INET6_ADDRSTRLEN]{};
-    DWORD length = static_cast<DWORD>(std::size(buffer));
-    if (WSAAddressToStringW(
-            const_cast<SOCKADDR*>(address),
-            address->sa_family == AF_INET ? sizeof(SOCKADDR_IN) : sizeof(SOCKADDR_IN6),
-            nullptr, buffer, &length) != 0) {
-        return {};
+    PCWSTR converted = nullptr;
+
+    if (address->sa_family == AF_INET) {
+        const auto* ipv4 = reinterpret_cast<const SOCKADDR_IN*>(address);
+        converted = InetNtopW(AF_INET, const_cast<IN_ADDR*>(&ipv4->sin_addr), buffer, INET6_ADDRSTRLEN);
+    } else if (address->sa_family == AF_INET6) {
+        const auto* ipv6 = reinterpret_cast<const SOCKADDR_IN6*>(address);
+        converted = InetNtopW(AF_INET6, const_cast<IN6_ADDR*>(&ipv6->sin6_addr), buffer, INET6_ADDRSTRLEN);
     }
-    return utf8(buffer);
+    return converted ? utf8(buffer) : std::string{};
 }
 
 std::unordered_map<std::uint32_t, MIB_IF_ROW2> read_counters() {
@@ -80,16 +82,11 @@ std::vector<InterfaceSnapshot> NetworkMonitor::enumerate_interfaces() const {
     ULONG status = ERROR_BUFFER_OVERFLOW;
 
     for (int attempt = 0; attempt < 3 && status == ERROR_BUFFER_OVERFLOW; ++attempt) {
-        auto* buffer = static_cast<IP_ADAPTER_ADDRESSES*>(malloc(buffer_size));
+        auto* buffer = static_cast<IP_ADAPTER_ADDRESSES*>(std::malloc(buffer_size));
         if (!buffer) throw std::bad_alloc{};
-        status = GetAdaptersAddresses(
-            AF_UNSPEC,
-            GAA_FLAG_INCLUDE_PREFIX,
-            nullptr,
-            buffer,
-            &buffer_size);
+        status = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_INCLUDE_PREFIX, nullptr, buffer, &buffer_size);
         if (status == NO_ERROR) adapters.reset(buffer);
-        else free(buffer);
+        else std::free(buffer);
     }
 
     if (status != NO_ERROR || !adapters) {
@@ -122,7 +119,6 @@ std::vector<InterfaceSnapshot> NetworkMonitor::enumerate_interfaces() const {
         }
         result.push_back(std::move(item));
     }
-
     return result;
 }
 
@@ -131,10 +127,12 @@ std::vector<ThroughputSample> NetworkMonitor::sample(std::chrono::milliseconds i
         throw std::invalid_argument("Sampling interval must be positive.");
     }
 
+    const auto started = std::chrono::steady_clock::now();
     const auto before = enumerate_interfaces();
-    std::this_thread::sleep_for(interval);
+    std::this_thread::sleep_until(started + interval);
     const auto after = enumerate_interfaces();
-    const double seconds = std::chrono::duration<double>(interval).count();
+    const double seconds = std::chrono::duration<double>(
+        std::chrono::steady_clock::now() - started).count();
 
     std::unordered_map<std::uint32_t, InterfaceSnapshot> previous;
     for (const auto& item : before) previous.emplace(item.index, item);
@@ -144,16 +142,13 @@ std::vector<ThroughputSample> NetworkMonitor::sample(std::chrono::milliseconds i
         const auto it = previous.find(current.index);
         if (it == previous.end() || !current.operational || !it->second.operational) continue;
 
+        // Counter reset or wrap: report zero for this interval instead of a false traffic spike.
         const auto rx = current.received_bytes >= it->second.received_bytes
             ? current.received_bytes - it->second.received_bytes : 0;
         const auto tx = current.sent_bytes >= it->second.sent_bytes
             ? current.sent_bytes - it->second.sent_bytes : 0;
 
-        samples.push_back({
-            current,
-            static_cast<double>(rx) / seconds,
-            static_cast<double>(tx) / seconds
-        });
+        samples.push_back({current, static_cast<double>(rx) / seconds, static_cast<double>(tx) / seconds});
     }
     return samples;
 }
