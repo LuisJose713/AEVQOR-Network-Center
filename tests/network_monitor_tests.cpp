@@ -41,6 +41,16 @@ int main() {
         // Expected: invalid intervals must fail before touching Windows APIs.
     }
 
+
+    std::stop_source cancelled_sampling;
+    cancelled_sampling.request_stop();
+    const auto cancelled_samples = monitor.sample(
+        std::chrono::milliseconds{1}, cancelled_sampling.get_token());
+    if (!cancelled_samples.empty()) {
+        std::cerr << "Una muestra cancelada antes de iniciar debe devolver un resultado vacío\\n";
+        return 1;
+    }
+
     aevqor::network::MonitorSession session;
     try {
         session.start(std::chrono::milliseconds{0}, [](const auto&) {});
