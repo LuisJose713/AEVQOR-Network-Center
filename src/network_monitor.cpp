@@ -1,0 +1,161 @@
+#include "aevqor/network_monitor.hpp"
+
+#define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <winsock2.h>
+#include <iphlpapi.h>
+#include <ws2tcpip.h>
+#include <netioapi.h>
+
+#include <algorithm>
+#include <cmath>
+#include <memory>
+#include <stdexcept>
+#include <thread>
+#include <unordered_map>
+#include <utility>
+
+#pragma comment(lib, "iphlpapi.lib")
+#pragma comment(lib, "ws2_32.lib")
+
+namespace aevqor::network {
+namespace {
+
+struct AdapterAddressesDeleter {
+    void operator()(IP_ADAPTER_ADDRESSES* value) const noexcept {
+        if (value) free(value);
+    }
+};
+
+std::string utf8(const wchar_t* value) {
+    if (!value || *value == L'\0') return {};
+    const int required = WideCharToMultiByte(CP_UTF8, 0, value, -1, nullptr, 0, nullptr, nullptr);
+    if (required <= 1) return {};
+    std::string result(static_cast<std::size_t>(required - 1), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, value, -1, result.data(), required, nullptr, nullptr);
+    return result;
+}
+
+std::string address_to_string(const SOCKADDR* address) {
+    if (!address) return {};
+    wchar_t buffer[INET6_ADDRSTRLEN]{};
+    DWORD length = static_cast<DWORD>(std::size(buffer));
+    if (WSAAddressToStringW(
+            const_cast<SOCKADDR*>(address),
+            address->sa_family == AF_INET ? sizeof(SOCKADDR_IN) : sizeof(SOCKADDR_IN6),
+            nullptr, buffer, &length) != 0) {
+        return {};
+    }
+    return utf8(buffer);
+}
+
+std::unordered_map<std::uint32_t, MIB_IF_ROW2> read_counters() {
+    std::unordered_map<std::uint32_t, MIB_IF_ROW2> result;
+    PMIB_IF_TABLE2 table = nullptr;
+    if (GetIfTable2(&table) != NO_ERROR || !table) return result;
+
+    for (ULONG i = 0; i < table->NumEntries; ++i) {
+        const auto& row = table->Table[i];
+        result.emplace(row.InterfaceIndex, row);
+    }
+    FreeMibTable(table);
+    return result;
+}
+
+} // namespace
+
+double ThroughputSample::download_megabits_per_second() const noexcept {
+    return download_bytes_per_second * 8.0 / 1'000'000.0;
+}
+
+double ThroughputSample::upload_megabits_per_second() const noexcept {
+    return upload_bytes_per_second * 8.0 / 1'000'000.0;
+}
+
+std::vector<InterfaceSnapshot> NetworkMonitor::enumerate_interfaces() const {
+    ULONG buffer_size = 16 * 1024;
+    std::unique_ptr<IP_ADAPTER_ADDRESSES, AdapterAddressesDeleter> adapters;
+    ULONG status = ERROR_BUFFER_OVERFLOW;
+
+    for (int attempt = 0; attempt < 3 && status == ERROR_BUFFER_OVERFLOW; ++attempt) {
+        auto* buffer = static_cast<IP_ADAPTER_ADDRESSES*>(malloc(buffer_size));
+        if (!buffer) throw std::bad_alloc{};
+        status = GetAdaptersAddresses(
+            AF_UNSPEC,
+            GAA_FLAG_INCLUDE_PREFIX,
+            nullptr,
+            buffer,
+            &buffer_size);
+        if (status == NO_ERROR) adapters.reset(buffer);
+        else free(buffer);
+    }
+
+    if (status != NO_ERROR || !adapters) {
+        throw std::runtime_error("GetAdaptersAddresses failed with Windows error " + std::to_string(status));
+    }
+
+    const auto counters = read_counters();
+    std::vector<InterfaceSnapshot> result;
+
+    for (auto* adapter = adapters.get(); adapter; adapter = adapter->Next) {
+        if (adapter->IfType == IF_TYPE_SOFTWARE_LOOPBACK) continue;
+
+        InterfaceSnapshot item;
+        item.index = adapter->IfIndex != 0 ? adapter->IfIndex : adapter->Ipv6IfIndex;
+        item.name = adapter->AdapterName ? adapter->AdapterName : "";
+        item.description = utf8(adapter->Description);
+        item.operational = adapter->OperStatus == IfOperStatusUp;
+
+        for (auto* address = adapter->FirstUnicastAddress; address; address = address->Next) {
+            if (!address->Address.lpSockaddr) continue;
+            const auto family = address->Address.lpSockaddr->sa_family;
+            const auto formatted = address_to_string(address->Address.lpSockaddr);
+            if (family == AF_INET && item.ipv4.empty()) item.ipv4 = formatted;
+            if (family == AF_INET6 && item.ipv6.empty()) item.ipv6 = formatted;
+        }
+
+        if (const auto it = counters.find(item.index); it != counters.end()) {
+            item.received_bytes = it->second.InOctets;
+            item.sent_bytes = it->second.OutOctets;
+        }
+        result.push_back(std::move(item));
+    }
+
+    return result;
+}
+
+std::vector<ThroughputSample> NetworkMonitor::sample(std::chrono::milliseconds interval) const {
+    if (interval <= std::chrono::milliseconds::zero()) {
+        throw std::invalid_argument("Sampling interval must be positive.");
+    }
+
+    const auto before = enumerate_interfaces();
+    std::this_thread::sleep_for(interval);
+    const auto after = enumerate_interfaces();
+    const double seconds = std::chrono::duration<double>(interval).count();
+
+    std::unordered_map<std::uint32_t, InterfaceSnapshot> previous;
+    for (const auto& item : before) previous.emplace(item.index, item);
+
+    std::vector<ThroughputSample> samples;
+    for (const auto& current : after) {
+        const auto it = previous.find(current.index);
+        if (it == previous.end() || !current.operational || !it->second.operational) continue;
+
+        const auto rx = current.received_bytes >= it->second.received_bytes
+            ? current.received_bytes - it->second.received_bytes : 0;
+        const auto tx = current.sent_bytes >= it->second.sent_bytes
+            ? current.sent_bytes - it->second.sent_bytes : 0;
+
+        samples.push_back({
+            current,
+            static_cast<double>(rx) / seconds,
+            static_cast<double>(tx) / seconds
+        });
+    }
+    return samples;
+}
+
+} // namespace aevqor::network
