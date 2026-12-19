@@ -313,11 +313,18 @@ void paint(HWND hwnd) {
                 now - entry.last_seen).count();
             const std::wstring seen = age < 2 ? L"Just now" :
                 (std::to_wstring(age) + L" sec ago");
+            const auto first_age = std::chrono::duration_cast<std::chrono::seconds>(
+                now - entry.first_seen).count();
+            const std::wstring first = L"First: " +
+                (first_age < 2 ? std::wstring(L"just now") :
+                 std::to_wstring(first_age) + L" sec ago");
+            text(dc, x + 245, y + 27, first, muted, state.small);
             text(dc, x + contentWidth - 250, y + 5, seen, muted, state.small);
             const std::wstring status = entry.in_current_cache
                 ? (entry.device.is_router ? L"In cache · Router" : L"In cache")
                 : L"Not in cache";
-            text(dc, x + contentWidth - 250, y + 27, status,
+            text(dc, x + contentWidth - 250, y + 27,
+                 status + L" · " + std::to_wstring(entry.observations) + L" observations",
                  entry.in_current_cache ? green : muted, state.small);
             line_rect(dc, x + 20, y + 48, x + contentWidth - 20, y + 48, line);
             ++row;
