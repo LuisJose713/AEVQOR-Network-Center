@@ -25,6 +25,14 @@ if(BUILD_TESTING)
     add_executable(layout-tests tests/layout_tests.cpp)
     target_include_directories(layout-tests PRIVATE src)
     add_test(NAME layout-tests COMMAND layout-tests)
+    add_executable(model-tests tests/model_tests.cpp src/ui/model.cpp)
+    target_include_directories(model-tests PRIVATE src)
+    target_link_libraries(model-tests PRIVATE network_metrics)
+    add_test(NAME model-tests COMMAND model-tests)
+    add_executable(session-tests tests/session_tests.cpp src/monitor_session.cpp)
+    target_link_libraries(session-tests PRIVATE network_metrics)
+    add_test(NAME session-tests COMMAND session-tests)
+    set_tests_properties(session-tests PROPERTIES TIMEOUT 10)
 endif()
 
 if(NOT WIN32)
@@ -34,6 +42,7 @@ endif()
 
 add_library(network_core
     src/network_monitor.cpp
+    src/monitor_session.cpp
     src/network_diagnostics.cpp
 )
 target_include_directories(network_core PUBLIC include)
@@ -46,16 +55,15 @@ endif()
 add_executable(network-monitor src/main.cpp)
 target_link_libraries(network-monitor PRIVATE network_core)
 
-add_executable(aevqor-network-center WIN32
-    src/win32_main.cpp
-    src/ui/model.cpp
-    src/ui/workers.cpp
-    src/ui/canvas.cpp
-    src/ui/views.cpp
-)
-target_link_libraries(aevqor-network-center PRIVATE network_core user32 gdi32)
-target_compile_definitions(aevqor-network-center PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+add_library(desktop_views src/ui/model.cpp src/ui/canvas.cpp src/ui/views.cpp)
+target_include_directories(desktop_views PUBLIC src)
+target_link_libraries(desktop_views PUBLIC network_core user32 gdi32)
+target_compile_definitions(desktop_views PUBLIC UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+
+add_executable(aevqor-network-center WIN32 src/win32_main.cpp src/ui/workers.cpp)
+target_link_libraries(aevqor-network-center PRIVATE desktop_views)
 if(MSVC)
+    target_compile_options(desktop_views PRIVATE /W4 /permissive- /EHsc)
     target_compile_options(aevqor-network-center PRIVATE /W4 /permissive- /EHsc)
 endif()
 
@@ -67,4 +75,8 @@ if(BUILD_TESTING)
     add_executable(network-core-tests tests/network_monitor_tests.cpp)
     target_link_libraries(network-core-tests PRIVATE network_core)
     add_test(NAME network-core-tests COMMAND network-core-tests)
+    add_executable(render-tests tests/render_tests.cpp)
+    target_link_libraries(render-tests PRIVATE desktop_views)
+    add_test(NAME render-tests COMMAND render-tests)
+    set_tests_properties(network-core-tests render-tests PROPERTIES TIMEOUT 45)
 endif()

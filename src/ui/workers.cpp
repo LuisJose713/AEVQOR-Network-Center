@@ -42,10 +42,11 @@ void Workers::start(Notify notify) {
             if (token.stop_requested()) break;
             try {
                 const auto devices = monitor.enumerate_lan_devices();
-                update_history(history, devices, Clock::now());
+                const auto count = update_history(history, devices, Clock::now());
                 auto updated = std::make_shared<const History>(history);
                 std::lock_guard lock(mutex_);
                 model_.history = std::move(updated);
+                model_.cache_count = count;
                 model_.lan_error.clear();
             } catch (...) {
                 std::lock_guard lock(mutex_);

@@ -5,14 +5,11 @@
 #include <iphlpapi.h>
 #include <netioapi.h>
 
-#include <chrono>
-#include <condition_variable>
 #include <algorithm>
 #include <cstdlib>
 #include <memory>
 #include <limits>
 #include <stdexcept>
-#include <thread>
 #include <unordered_map>
 #include <utility>
 
@@ -228,94 +225,6 @@ std::vector<LanDeviceSnapshot> NetworkMonitor::enumerate_lan_devices() const {
             return left.ipv4 < right.ipv4;
         });
     return devices;
-}
-
-std::vector<ThroughputSample> NetworkMonitor::sample(
-    std::chrono::milliseconds interval, std::stop_token stop_token) const {
-    if (interval <= std::chrono::milliseconds::zero()) {
-        throw std::invalid_argument("El intervalo de muestreo debe ser mayor que cero.");
-    }
-
-    if (stop_token.stop_requested()) return {};
-
-    const auto before = enumerate_interfaces();
-    const auto started = std::chrono::steady_clock::now();
-    if (stop_token.stop_requested()) return {};
-
-    // A stop request interrupts the sampling interval instead of forcing the
-    // owner to wait for the full interval during shutdown.
-    std::mutex wait_mutex;
-    std::condition_variable_any wait_condition;
-    std::unique_lock wait_lock(wait_mutex);
-    wait_condition.wait_until(wait_lock, stop_token, started + interval,
-        [] { return false; });
-    if (stop_token.stop_requested()) return {};
-
-    const auto after = enumerate_interfaces();
-    const double seconds = std::chrono::duration<double>(
-        std::chrono::steady_clock::now() - started).count();
-
-    return calculate_throughput(before, after, seconds);
-}
-
-MonitorSession::~MonitorSession() {
-    stop();
-}
-
-void MonitorSession::start(std::chrono::milliseconds interval,
-                           SampleCallback on_sample,
-                           ErrorCallback on_error) {
-    if (interval <= std::chrono::milliseconds::zero()) {
-        throw std::invalid_argument("El intervalo de muestreo debe ser mayor que cero.");
-    }
-    if (!on_sample) {
-        throw std::invalid_argument("Se requiere una función de retorno para las muestras.");
-    }
-
-    std::lock_guard lock(mutex_);
-    if (worker_.joinable() || running_.load()) {
-        throw std::logic_error("La sesión de monitoreo ya está en ejecución; detenla antes de iniciarla de nuevo.");
-    }
-
-    running_.store(true);
-    worker_ = std::jthread([this, interval, callback = std::move(on_sample),
-                            error_callback = std::move(on_error)](std::stop_token token) mutable {
-        try {
-            while (!token.stop_requested()) {
-                auto samples = monitor_.sample(interval, token);
-                if (token.stop_requested()) break;
-                callback(samples);
-            }
-        } catch (...) {
-            if (error_callback) {
-                try { error_callback(std::current_exception()); }
-                catch (...) { /* Never allow client callback exceptions to escape the worker. */ }
-            }
-        }
-        running_.store(false);
-    });
-}
-
-void MonitorSession::stop() {
-    std::jthread worker;
-    {
-        std::lock_guard lock(mutex_);
-        if (!worker_.joinable()) {
-            running_.store(false);
-            return;
-        }
-        worker_.request_stop();
-        // A callback may request shutdown from the worker itself. Leave the
-        // jthread owned by the session in that case; a later external stop()
-        // or the destructor will join it safely.
-        if (worker_.get_id() == std::this_thread::get_id()) return;
-        worker = std::move(worker_);
-    }
-    if (worker.joinable()) worker.join();
-}
-
-bool MonitorSession::running() const noexcept {
-    return running_.load();
 }
 
 } // namespace aevqor::network

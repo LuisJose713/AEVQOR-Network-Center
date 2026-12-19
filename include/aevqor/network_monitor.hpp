@@ -2,6 +2,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdint>
 #include <exception>
 #include <functional>
@@ -92,6 +93,8 @@ private:
     NetworkMonitor monitor_;
     std::atomic_bool running_{false};
     std::mutex mutex_;
+    std::condition_variable joined_;
+    std::thread::id joining_{};
     std::jthread worker_;
 };
 

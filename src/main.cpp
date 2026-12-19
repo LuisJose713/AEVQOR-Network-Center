@@ -22,15 +22,16 @@ int main() {
     SetConsoleCP(CP_UTF8);
     std::signal(SIGINT, handle_interrupt);
 
+    std::atomic_bool failed{};
     aevqor::network::MonitorSession session;
-    std::cout << "AEVQOR Centro de Red 0.1 - Monitoreo de red en tiempo real\n"
+    std::cout << "AEVQOR Network Center 0.1 - Monitoreo de red en tiempo real\n"
               << "Muestreo cada segundo. Pulsa Ctrl+C para detener.\n\n";
 
     try {
         session.start(std::chrono::seconds{1},
             [](const std::vector<aevqor::network::ThroughputSample>& samples) {
                 if (samples.empty()) {
-                    std::cout << "No hay interfaces de red activas disponibles para medir la velocidad.\n";
+                    std::cout << "Sin contadores válidos para este intervalo.\n";
                     return;
                 }
 
@@ -44,7 +45,8 @@ int main() {
                               << "  Subida:   " << sample.upload_megabits_per_second() << " Mbps\n\n";
                 }
             },
-            [](std::exception_ptr error) {
+            [&](std::exception_ptr error) {
+                failed = true;
                 try {
                     if (error) std::rethrow_exception(error);
                 } catch (const std::exception& exception) {
@@ -58,7 +60,7 @@ int main() {
             std::this_thread::sleep_for(std::chrono::milliseconds{100});
         }
         session.stop();
-        return 0;
+        return failed ? 1 : 0;
     } catch (const std::exception& error) {
         std::cerr << "Error del monitor de red: " << error.what() << '\n';
         return 1;

@@ -186,8 +186,7 @@ void summary(Canvas& c, const Layout& l, const Snapshot& m, int active, bool hov
     int x = b.x+16, y = b.y+10, w = b.w-32;
     const wstring links = !m.adapters ? L"—" : to_wstring(active) + L" / " + to_wstring(m.size(1));
     const wstring seen = !m.history || !m.lan_error.empty() ? L"—" :
-        to_wstring(std::count_if(m.history->begin(), m.history->end(),
-                                [](const auto& e) { return e.in_current_cache; }));
+        to_wstring(m.cache_count);
     int split = l.stacked ? w/2 : w;
     c.label({x, y, split-6, 22}, L"Interfaces activas   " + links, ink, strong);
     c.label({x, y+24, split-6, 24}, L"Vecinos en caché   " + seen, m.lan_error.empty() ? dim : bad);
