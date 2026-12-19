@@ -10,18 +10,18 @@ int main() {
     sample.upload_bytes_per_second = 500'000.0;
 
     if (std::abs(sample.download_megabits_per_second() - 8.0) > 0.0001) {
-        std::cerr << "Download Mbps conversion failed\n";
+        std::cerr << "Falló la conversión de descarga a Mbps\n";
         return 1;
     }
     if (std::abs(sample.upload_megabits_per_second() - 4.0) > 0.0001) {
-        std::cerr << "Upload Mbps conversion failed\n";
+        std::cerr << "Falló la conversión de subida a Mbps\n";
         return 1;
     }
 
     aevqor::network::NetworkMonitor monitor;
     try {
         (void)monitor.sample(std::chrono::milliseconds{0});
-        std::cerr << "Zero sampling interval should be rejected\n";
+        std::cerr << "Debe rechazarse un intervalo de muestreo igual a cero\n";
         return 1;
     } catch (const std::invalid_argument&) {
         // Expected: invalid intervals must fail before touching Windows APIs.
@@ -30,7 +30,7 @@ int main() {
     aevqor::network::MonitorSession session;
     try {
         session.start(std::chrono::milliseconds{0}, [](const auto&) {});
-        std::cerr << "Zero session interval should be rejected\n";
+        std::cerr << "Debe rechazarse un intervalo de sesión igual a cero\n";
         return 1;
     } catch (const std::invalid_argument&) {
         // Expected.
@@ -38,14 +38,14 @@ int main() {
 
     try {
         session.start(std::chrono::seconds{1}, {});
-        std::cerr << "Missing callback should be rejected\n";
+        std::cerr << "Debe rechazarse la ausencia de la función de retorno\n";
         return 1;
     } catch (const std::invalid_argument&) {
         // Expected.
     }
 
     if (session.running()) {
-        std::cerr << "Session must remain stopped after rejected starts\n";
+        std::cerr << "La sesión debe permanecer detenida tras rechazar los inicios\n";
         return 1;
     }
     return 0;
