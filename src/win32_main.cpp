@@ -265,7 +265,7 @@ void paint(HWND hwnd) {
         const auto active = std::count_if(interfaces.begin(), interfaces.end(),
             [](const auto& item) { return item.operational; });
         const int gap = 18;
-        const int rightW = (std::max)(250, contentWidth / 3);
+        const int rightW = (std::clamp)(contentWidth / 3, 220, 310);
         const int leftW = contentWidth - rightW - gap;
         const int top = 116;
         // Main connection panel: hierarchy is built around the real active interface.
@@ -281,25 +281,33 @@ void paint(HWND hwnd) {
         fill(dc, live, RGB(29, 49, 43), 6);
         RECT dot{x + leftW - 140, top + 27, x + leftW - 132, top + 35};
         fill(dc, dot, green, 4);
-        text(dc, hero.right - 128, top + 15, failed ? L"CON ALERTAS" : L"EN OBSERVACIÓN",
-             failed ? RGB(225, 166, 133) : green, state.small);
-        const auto primary = std::find_if(samples.begin(), samples.end(),
+        text(dc, hero.right - 128, top + 15, failed ? L"CON ALERTAS" :
+             (active > 0 ? L"INTERFAZ ACTIVA" : L"SIN CONEXIÓN"),
+             failed ? RGB(225, 166, 133) : (active > 0 ? green : muted), state.small);
+        const auto activeInterface = std::find_if(interfaces.begin(), interfaces.end(),
+            [](const auto& item) { return item.operational; });
+        const auto primarySample = std::find_if(samples.begin(), samples.end(),
             [](const auto& item) { return item.interface.operational; });
-        if (primary != samples.end()) {
-            text(dc, x + 24, top + 62, widen(primary->interface.description), white, state.heading);
-            text(dc, x + 24, top + 108, widen(primary->interface.connection_type) +
-                 L"   /   " + widen(primary->interface.ipv4), muted, state.regular);
-            text(dc, x + 24, top + 145, L"Descarga", muted, state.small);
-            text(dc, x + 24, top + 164, std::to_wstring(down).substr(0, 6) + L" Mbps",
+        if (activeInterface != interfaces.end()) {
+            text(dc, x + 24, top + 62, widen(activeInterface->description), white, state.heading);
+            text(dc, x + 24, top + 108, widen(activeInterface->connection_type) +
+                 L"   /   " + widen(activeInterface->ipv4), muted, state.regular);
+            const int metricSplit = hero.left + leftW / 2;
+            text(dc, x + 24, top + 145, L"DESCARGA", muted, state.small);
+            text(dc, x + 24, top + 164,
+                 primarySample != samples.end()
+                    ? std::to_wstring(down).substr(0, 6) + L" Mbps" : L"— Mbps",
                  cyan, state.heading);
-            text(dc, x + 260, top + 145, L"Subida", muted, state.small);
-            text(dc, x + 260, top + 164, std::to_wstring(up).substr(0, 6) + L" Mbps",
+            text(dc, metricSplit, top + 145, L"SUBIDA", muted, state.small);
+            text(dc, metricSplit, top + 164,
+                 primarySample != samples.end()
+                    ? std::to_wstring(up).substr(0, 6) + L" Mbps" : L"— Mbps",
                  blue, state.heading);
         } else {
-            text(dc, x + 24, top + 72, hasSample ? L"Esperando interfaz activa" :
-                 L"Buscando actividad de red", white, state.heading);
+            text(dc, x + 24, top + 72, hasSample ? L"Sin interfaz operativa" :
+                 L"Buscando interfaces", white, state.heading);
             text(dc, x + 24, top + 124, failed ? error :
-                 L"Los datos aparecerán cuando Windows informe tráfico de un adaptador operativo.",
+                 L"El panel se actualizará cuando Windows detecte una interfaz activa.",
                  muted, state.regular);
         }
         line_rect(dc, x + 24, top + 205, hero.right - 24, top + 205, line);
