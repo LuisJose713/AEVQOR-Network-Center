@@ -54,8 +54,13 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Después de compilar correctamente, inicia `build\Release\aevqor-network-center.exe` para abrir el panel de escritorio. La herramienta de consola estará disponible como `build\Release
-etwork-monitor.exe`.
+Después de compilar correctamente, inicia `build\Release\aevqor-network-center.exe` para abrir el panel de escritorio. La herramienta de consola estará disponible como `build\Release\network-monitor.exe`.
+
+## Integridad de las mediciones
+
+El motor solicita las puertas de enlace con `GAA_FLAG_INCLUDE_GATEWAYS` y verifica el identificador local (LUID) antes de usar los contadores de cada adaptador. Omite los intervalos con reinicio de contadores, cambio de adaptador o lectura incompleta. Un intervalo válido sin tráfico sí produce cero Mbps. El estado operativo y el estado del medio se conservan por separado.
+
+Para ejecutar solo las pruebas portables del cálculo de tráfico en un equipo sin Windows, usa `cmake -S . -B out/portable -DCMAKE_BUILD_TYPE=Release`, `cmake --build out/portable` y `ctest --test-dir out/portable --output-on-failure`. La aplicación, las API de red y la validación de escritorio requieren Windows.
 
 ## API de monitoreo
 
@@ -79,7 +84,7 @@ session.start(std::chrono::seconds{1},
 session.stop();
 ```
 
-El destructor de la sesión también solicita la detención y espera a que termine el hilo de trabajo. El tiempo de detención depende del intervalo de medición actual y del tiempo que Windows tarde en enumerar los adaptadores. No destruyas la sesión desde una de sus propias funciones de retorno.
+El destructor de la sesión también solicita la detención y espera a que termine el hilo de trabajo. La detención interrumpe la espera entre lecturas. Una enumeración de Windows o una petición ICMP ya iniciada debe terminar antes de liberar sus recursos. Se comprueba la cancelación antes de enviar el siguiente eco. No destruyas la sesión desde una de sus propias funciones de retorno.
 
 ## Estructura del proyecto
 

@@ -1,24 +1,10 @@
 #include "aevqor/network_monitor.hpp"
 #include "aevqor/network_diagnostics.hpp"
 
-#include <cmath>
 #include <iostream>
 #include <stdexcept>
 
 int main() {
-    aevqor::network::ThroughputSample sample{};
-    sample.download_bytes_per_second = 1'000'000.0;
-    sample.upload_bytes_per_second = 500'000.0;
-
-    if (std::abs(sample.download_megabits_per_second() - 8.0) > 0.0001) {
-        std::cerr << "Falló la conversión de descarga a Mbps\n";
-        return 1;
-    }
-    if (std::abs(sample.upload_megabits_per_second() - 4.0) > 0.0001) {
-        std::cerr << "Falló la conversión de subida a Mbps\n";
-        return 1;
-    }
-
     aevqor::network::NetworkDiagnostics diagnostics;
     const auto invalid_probe = diagnostics.probe_ipv4("not-an-ip", "1.1.1.1");
     if (invalid_probe.status != aevqor::network::ProbeStatus::unavailable) {
@@ -49,6 +35,16 @@ int main() {
         std::cerr << "Una muestra cancelada antes de iniciar debe devolver un resultado vacío\n";
         return 1;
     }
+
+    const auto token = cancelled_sampling.get_token();
+    const auto cancelled_probe = diagnostics.probe_ipv4("127.0.0.1", "127.0.0.1", 2, 100, token);
+    if (cancelled_probe.status != aevqor::network::ProbeStatus::cancelled ||
+        cancelled_probe.packets_sent != 0) return 1;
+    aevqor::network::InterfaceSnapshot candidate;
+    candidate.operational = true;
+    candidate.ipv4 = "127.0.0.1";
+    if (!diagnostics.diagnose_interfaces({candidate}, 2, 100, 4, token).empty()) return 1;
+    if (!diagnostics.diagnose_interfaces({candidate}, 2, 100, 0).empty()) return 1;
 
     aevqor::network::MonitorSession session;
     try {

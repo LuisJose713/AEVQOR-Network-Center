@@ -538,7 +538,8 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
                     aevqor::network::NetworkMonitor monitor;
                     const auto interfaces = monitor.enumerate_interfaces();
                     aevqor::network::NetworkDiagnostics diagnostics;
-                    auto results = diagnostics.diagnose_interfaces(interfaces, 2, 350, 4);
+                    auto results = diagnostics.diagnose_interfaces(interfaces, 2, 350, 4, token);
+                    if (token.stop_requested()) break;
                     std::lock_guard lock(state.mutex);
                     state.diagnostics = std::move(results);
                     state.diagnostics_ready = true;

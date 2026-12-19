@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <memory>
+#include <limits>
 #include <stdexcept>
 #include <thread>
 #include <unordered_map>
@@ -55,8 +56,9 @@ std::string connection_type(ULONG type) {
     switch (type) {
     case IF_TYPE_ETHERNET_CSMACD: return "Ethernet";
     case IF_TYPE_IEEE80211: return "Wi-Fi";
-    case IF_TYPE_WWANPP:
-    case IF_TYPE_WWANPP2: return "Red móvil";
+    // IANA wwanPP / wwanPP2. Some SDKs omit the IF_TYPE_WWANPP constants.
+    case 243:
+    case 244: return "Red móvil";
     case IF_TYPE_TUNNEL: return "Túnel";
     case IF_TYPE_PPP: return "PPP";
     case IF_TYPE_IEEE1394: return "FireWire";
@@ -88,14 +90,6 @@ std::unordered_map<std::uint32_t, MIB_IF_ROW2> read_counters() {
 
 } // namespace
 
-double ThroughputSample::download_megabits_per_second() const noexcept {
-    return download_bytes_per_second * 8.0 / 1'000'000.0;
-}
-
-double ThroughputSample::upload_megabits_per_second() const noexcept {
-    return upload_bytes_per_second * 8.0 / 1'000'000.0;
-}
-
 std::vector<InterfaceSnapshot> NetworkMonitor::enumerate_interfaces() const {
     ULONG buffer_size = 16 * 1024;
     std::unique_ptr<IP_ADAPTER_ADDRESSES, AdapterAddressesDeleter> adapters;
@@ -104,11 +98,13 @@ std::vector<InterfaceSnapshot> NetworkMonitor::enumerate_interfaces() const {
     for (int attempt = 0; attempt < 3 && status == ERROR_BUFFER_OVERFLOW; ++attempt) {
         auto* buffer = static_cast<IP_ADAPTER_ADDRESSES*>(std::malloc(buffer_size));
         if (!buffer) throw std::bad_alloc{};
-        status = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_INCLUDE_PREFIX, nullptr, buffer, &buffer_size);
+        status = GetAdaptersAddresses(AF_UNSPEC, GAA_FLAG_INCLUDE_GATEWAYS,
+                                      nullptr, buffer, &buffer_size);
         if (status == NO_ERROR) adapters.reset(buffer);
         else std::free(buffer);
     }
 
+    if (status == ERROR_NO_DATA) return {};
     if (status != NO_ERROR || !adapters) {
         throw std::runtime_error("Falló GetAdaptersAddresses. Código de error de Windows: " + std::to_string(status));
     }
@@ -123,6 +119,7 @@ std::vector<InterfaceSnapshot> NetworkMonitor::enumerate_interfaces() const {
         item.index = adapter->IfIndex != 0 ? adapter->IfIndex : adapter->Ipv6IfIndex;
         item.name = adapter->AdapterName ? adapter->AdapterName : "";
         item.description = utf8(adapter->Description);
+        item.friendly_name = utf8(adapter->FriendlyName);
         item.connection_type = connection_type(adapter->IfType);
         item.operational = adapter->OperStatus == IfOperStatusUp;
 
@@ -151,11 +148,20 @@ std::vector<InterfaceSnapshot> NetworkMonitor::enumerate_interfaces() const {
             }
         }
 
-        if (const auto it = counters.find(item.index); it != counters.end()) {
-            item.received_bytes = it->second.InOctets;
-            item.sent_bytes = it->second.OutOctets;
-            item.link_speed_megabits_per_second =
-                static_cast<double>(it->second.TransmitLinkSpeed) / 1'000'000.0;
+        if (const auto it = counters.find(item.index);
+            it != counters.end() && it->second.InterfaceLuid.Value == adapter->Luid.Value) {
+            const auto& row = it->second;
+            item.counters_available = true;
+            item.received_bytes = row.InOctets;
+            item.sent_bytes = row.OutOctets;
+            item.kind = row.InterfaceAndOperStatusFlags.HardwareInterface
+                ? AdapterKind::hardware : AdapterKind::virtual_adapter;
+            if (row.MediaConnectState == MediaConnectStateConnected) item.media = MediaState::connected;
+            if (row.MediaConnectState == MediaConnectStateDisconnected) item.media = MediaState::disconnected;
+            if (row.TransmitLinkSpeed != std::numeric_limits<std::uint64_t>::max()) {
+                item.link_speed_megabits_per_second =
+                    static_cast<double>(row.TransmitLinkSpeed) / 1'000'000.0;
+            }
         }
         result.push_back(std::move(item));
     }
@@ -166,6 +172,7 @@ std::vector<InterfaceSnapshot> NetworkMonitor::enumerate_interfaces() const {
 std::vector<LanDeviceSnapshot> NetworkMonitor::enumerate_lan_devices() const {
     PMIB_IPNET_TABLE2 table = nullptr;
     const DWORD status = GetIpNetTable2(AF_INET, &table);
+    if (status == ERROR_NO_DATA) return {};
     if (status != NO_ERROR || !table) {
         throw std::runtime_error("Falló GetIpNetTable2. Código de error de Windows: " + std::to_string(status));
     }
@@ -182,7 +189,11 @@ std::vector<LanDeviceSnapshot> NetworkMonitor::enumerate_lan_devices() const {
         const auto& row = table->Table[i];
         if (row.Address.si_family != AF_INET) continue;
         if (row.State == NlnsUnreachable || row.State == NlnsIncomplete) continue;
-        if (row.PhysicalAddressLength == 0) continue;
+        // Windows also caches multicast and broadcast mappings, not individual hosts.
+        if (!row.PhysicalAddressLength || row.PhysicalAddressLength > sizeof(row.PhysicalAddress) ||
+            (row.PhysicalAddress[0] & 1) != 0 ||
+            std::all_of(row.PhysicalAddress, row.PhysicalAddress + row.PhysicalAddressLength,
+                        [](unsigned char octet) { return octet == 0; })) continue;
 
         const auto* socket_address = reinterpret_cast<const SOCKADDR*>(&row.Address);
         const std::string ipv4 = address_to_string(socket_address);
@@ -227,8 +238,8 @@ std::vector<ThroughputSample> NetworkMonitor::sample(
 
     if (stop_token.stop_requested()) return {};
 
-    const auto started = std::chrono::steady_clock::now();
     const auto before = enumerate_interfaces();
+    const auto started = std::chrono::steady_clock::now();
     if (stop_token.stop_requested()) return {};
 
     // A stop request interrupts the sampling interval instead of forcing the
@@ -244,23 +255,7 @@ std::vector<ThroughputSample> NetworkMonitor::sample(
     const double seconds = std::chrono::duration<double>(
         std::chrono::steady_clock::now() - started).count();
 
-    std::unordered_map<std::uint32_t, InterfaceSnapshot> previous;
-    for (const auto& item : before) previous.emplace(item.index, item);
-
-    std::vector<ThroughputSample> samples;
-    for (const auto& current : after) {
-        const auto it = previous.find(current.index);
-        if (it == previous.end() || !current.operational || !it->second.operational) continue;
-
-        // Counter reset or wrap: report zero rather than a false traffic spike.
-        const auto rx = current.received_bytes >= it->second.received_bytes
-            ? current.received_bytes - it->second.received_bytes : 0;
-        const auto tx = current.sent_bytes >= it->second.sent_bytes
-            ? current.sent_bytes - it->second.sent_bytes : 0;
-
-        samples.push_back({current, static_cast<double>(rx) / seconds, static_cast<double>(tx) / seconds});
-    }
-    return samples;
+    return calculate_throughput(before, after, seconds);
 }
 
 MonitorSession::~MonitorSession() {

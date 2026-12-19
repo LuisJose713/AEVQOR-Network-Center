@@ -3,6 +3,7 @@
 #include "aevqor/network_monitor.hpp"
 
 #include <cstdint>
+#include <stop_token>
 #include <string>
 #include <vector>
 
@@ -12,6 +13,7 @@ enum class ProbeStatus {
     success,
     no_response,
     unavailable,
+    cancelled,
     error
 };
 
@@ -43,13 +45,15 @@ public:
         const std::string& source_ipv4,
         const std::string& destination_ipv4,
         std::uint32_t packet_count = 3,
-        std::uint32_t timeout_ms = 500) const;
+        std::uint32_t timeout_ms = 500,
+        std::stop_token stop = {}) const;
 
     [[nodiscard]] std::vector<InterfaceDiagnostics> diagnose_interfaces(
         const std::vector<InterfaceSnapshot>& interfaces,
         std::uint32_t packet_count = 2,
         std::uint32_t timeout_ms = 350,
-        std::size_t maximum_interfaces = 4) const;
+        std::size_t maximum_interfaces = 4,
+        std::stop_token stop = {}) const;
 };
 
 } // namespace aevqor::network

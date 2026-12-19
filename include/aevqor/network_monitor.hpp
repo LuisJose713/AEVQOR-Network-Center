@@ -13,6 +13,9 @@
 
 namespace aevqor::network {
 
+enum class AdapterKind { unknown, hardware, virtual_adapter };
+enum class MediaState { unknown, connected, disconnected };
+
 struct InterfaceSnapshot {
     std::uint32_t index{};
     std::string name;
@@ -26,8 +29,11 @@ struct InterfaceSnapshot {
     bool operational{};
     std::uint64_t received_bytes{};
     std::uint64_t sent_bytes{};
+    AdapterKind kind{AdapterKind::unknown};
+    MediaState media{MediaState::unknown};
+    bool counters_available{};
+    std::string friendly_name;
 };
-
 
 struct LanDeviceSnapshot {
     std::uint32_t interface_index{};
@@ -45,6 +51,12 @@ struct ThroughputSample {
     [[nodiscard]] double download_megabits_per_second() const noexcept;
     [[nodiscard]] double upload_megabits_per_second() const noexcept;
 };
+
+// Only matched adapters with valid, monotonic counters yield a sample.
+[[nodiscard]] std::vector<ThroughputSample> calculate_throughput(
+    const std::vector<InterfaceSnapshot>& before,
+    const std::vector<InterfaceSnapshot>& after,
+    double elapsed_seconds);
 
 class NetworkMonitor final {
 public:
