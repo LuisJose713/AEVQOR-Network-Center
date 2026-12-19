@@ -6,6 +6,7 @@
 #include <netioapi.h>
 
 #include <chrono>
+#include <condition_variable>
 #include <algorithm>
 #include <cstdlib>
 #include <memory>
@@ -218,14 +219,27 @@ std::vector<LanDeviceSnapshot> NetworkMonitor::enumerate_lan_devices() const {
     return devices;
 }
 
-std::vector<ThroughputSample> NetworkMonitor::sample(std::chrono::milliseconds interval) const {
+std::vector<ThroughputSample> NetworkMonitor::sample(
+    std::chrono::milliseconds interval, std::stop_token stop_token) const {
     if (interval <= std::chrono::milliseconds::zero()) {
         throw std::invalid_argument("El intervalo de muestreo debe ser mayor que cero.");
     }
 
+    if (stop_token.stop_requested()) return {};
+
     const auto started = std::chrono::steady_clock::now();
     const auto before = enumerate_interfaces();
-    std::this_thread::sleep_until(started + interval);
+    if (stop_token.stop_requested()) return {};
+
+    // A stop request interrupts the sampling interval instead of forcing the
+    // owner to wait for the full interval during shutdown.
+    std::mutex wait_mutex;
+    std::condition_variable_any wait_condition;
+    std::unique_lock wait_lock(wait_mutex);
+    wait_condition.wait_until(wait_lock, stop_token, started + interval,
+        [] { return false; });
+    if (stop_token.stop_requested()) return {};
+
     const auto after = enumerate_interfaces();
     const double seconds = std::chrono::duration<double>(
         std::chrono::steady_clock::now() - started).count();
@@ -273,7 +287,7 @@ void MonitorSession::start(std::chrono::milliseconds interval,
                             error_callback = std::move(on_error)](std::stop_token token) mutable {
         try {
             while (!token.stop_requested()) {
-                auto samples = monitor_.sample(interval);
+                auto samples = monitor_.sample(interval, token);
                 if (token.stop_requested()) break;
                 callback(samples);
             }
