@@ -1,8 +1,8 @@
-# AEVQOR Network Center
+# AEVQOR Centro de Red
 
-Native Windows network monitoring and diagnostics, with a custom dark desktop dashboard.
+Aplicación nativa para supervisar y diagnosticar redes en Windows, con un panel de escritorio oscuro y personalizado.
 
-## Current scope — 0.1 foundation + desktop shell
+## Alcance actual — base 0.1 e interfaz de escritorio
 
 - Enumerate network interfaces with Windows IP Helper APIs.
 - Read interface byte counters from Windows.
@@ -20,25 +20,25 @@ Native Windows network monitoring and diagnostics, with a custom dark desktop da
 - Maintain a bounded, session-only LAN observation history with first-seen age, last-seen age, and observation count; absence from the neighbor cache is not presented as proof that a device is offline.
 - Clip long adapter/device lists to their content panels and adapt LAN table columns to the available window width.
 
-No simulated telemetry, cloud dependency, Java, or third-party runtime.
+Sin métricas simuladas, servicios en la nube, Java ni dependencias de ejecución de terceros.
 
-## Requirements
+## Requisitos
 
 - Windows 10/11
 - Visual Studio 2022 with Desktop development with C++
 - CMake 3.24+
 - Windows SDK
 
-## Build locally
+## Compilar en el equipo
 
-From PowerShell, run the validation script:
+Desde PowerShell, ejecuta el siguiente script de validación:
 
 ```powershell
 Set-ExecutionPolicy -Scope Process Bypass
 .\scripts\validate-windows.ps1
 ```
 
-Or run CMake manually:
+O ejecuta CMake manualmente:
 
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
@@ -46,39 +46,39 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-After a successful build, launch `build\Release\aevqor-network-center.exe` for the desktop dashboard. The console harness remains available as `build\Release\network-monitor.exe`.
+Después de compilar correctamente, inicia `build\Release\aevqor-network-center.exe` for the desktop dashboard. La herramienta de consola estará disponible como `build\Release\network-monitor.exe`.
 
-## Monitoring API
+## API de monitoreo
 
-`NetworkMonitor::enumerate_interfaces()` returns the current adapter snapshot.
+`NetworkMonitor::enumerate_interfaces()` devuelve el estado actual de los adaptadores.
 
-`NetworkMonitor::sample(interval)` measures real byte-counter deltas across the requested interval. It is a blocking one-shot operation and should not run on a UI thread.
+`NetworkMonitor::sample(interval)` mide las variaciones reales de los contadores de bytes durante el intervalo indicado. Es una operación puntual bloqueante y no debe ejecutarse en el hilo de la interfaz.
 
-`MonitorSession` repeatedly samples on its own `std::jthread`:
+`MonitorSession` realiza mediciones periódicas en su propio `std::jthread`:
 
 ```cpp
 aevqor::network::MonitorSession session;
 session.start(std::chrono::seconds{1},
     [](const auto& samples) {
-        // Runs on the worker thread. Dispatch UI work to the UI thread.
+        // Se ejecuta en el hilo de trabajo. Envía las actualizaciones visuales al hilo de la interfaz.
     },
     [](std::exception_ptr error) {
-        // Runs on the worker thread. Inspect/report the exception.
+        // Se ejecuta en el hilo de trabajo. Examina e informa la excepción.
     });
 
-// Later, from the owning/control thread:
+// Después, desde el hilo propietario o de control:
 session.stop();
 ```
 
-The session destructor also requests stop and joins the worker. Stop latency is bounded by the current sampling interval plus the time spent in Windows adapter enumeration. Do not destroy the session from inside its own callback.
+El destructor de la sesión también solicita la detención y espera a que termine el hilo de trabajo. El tiempo de detención depende del intervalo de medición actual y del tiempo que Windows tarde en enumerar los adaptadores. No destruyas la sesión desde una de sus propias funciones de retorno.
 
-## Project structure
+## Estructura del proyecto
 
 - `src/`: native monitoring engine, Win32 desktop dashboard, and console harness.
 - `include/`: public engine interfaces.
 - `tests/`: automated unit/configuration tests.
 
-## Engineering principles
+## Principios de ingeniería
 
 - Native Windows APIs and RAII.
 - Explicit units (bytes/sec and bits/sec).
@@ -87,6 +87,6 @@ The session destructor also requests stop and joins the worker. Stop latency is 
 - Privileges elevated only for features that genuinely require them.
 - UI and platform integrations remain separate from the core.
 
-## Validation status
+## Estado de validación
 
-The desktop shell is committed, but a successful Windows build and visual/runtime test must be confirmed on a Windows machine before this milestone is considered validated. The desktop currently exposes Overview, Network Interfaces, and LAN Devices. LAN Devices uses passive Windows neighbor-cache discovery: it shows peers Windows already knows about, not every device on the subnet. It does not perform an active subnet scan, identify hostnames/vendors, or guarantee a complete inventory.
+La interfaz de escritorio está publicada, pero es necesario confirmar una compilación correcta y realizar pruebas visuales y de ejecución en Windows antes de considerar validado este hito. La aplicación ofrece actualmente las secciones Resumen, Interfaces de red y Dispositivos de red local. La sección Dispositivos de red local utiliza detección pasiva mediante la caché de vecinos de Windows: muestra los equipos que Windows ya conoce, no todos los dispositivos de la subred. No realiza un escaneo activo de la subred, no identifica nombres de equipo ni fabricantes y no garantiza un inventario completo.
