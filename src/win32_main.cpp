@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <condition_variable>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -23,7 +24,7 @@ constexpr COLORREF cyan = RGB(58, 205, 226);
 constexpr COLORREF green = RGB(77, 214, 151);
 constexpr COLORREF blue = RGB(89, 145, 255);
 constexpr UINT_PTR refresh_timer = 1;
-constexpr UINT_PTR devices_timer = 2;
+constexpr UINT devices_updated_message = WM_APP + 1;
 
 struct AppState {
     std::mutex mutex;
@@ -43,6 +44,7 @@ struct AppState {
     HFONT heading{};
     HFONT small{};
     std::unique_ptr<aevqor::network::MonitorSession> session;
+    std::jthread devices_worker;
 } state;
 
 std::wstring widen(const std::string& value) {
@@ -318,7 +320,34 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
         return 1;
     case WM_CREATE:
         SetTimer(hwnd, refresh_timer, 1000, nullptr);
-        SetTimer(hwnd, devices_timer, 5000, nullptr);
+        state.devices_worker = std::jthread([hwnd](std::stop_token token) {
+            std::mutex wait_mutex;
+            std::condition_variable_any wait_condition;
+            while (!token.stop_requested()) {
+                try {
+                    auto devices = aevqor::network::NetworkMonitor{}.enumerate_lan_devices();
+                    {
+                        std::lock_guard lock(state.mutex);
+                        state.devices = std::move(devices);
+                        state.devices_error = false;
+                        state.devices_error_text.clear();
+                    }
+                } catch (const std::exception& e) {
+                    const std::string message = e.what();
+                    std::lock_guard lock(state.mutex);
+                    state.devices_error = true;
+                    state.devices_error_text.assign(message.begin(), message.end());
+                } catch (...) {
+                    std::lock_guard lock(state.mutex);
+                    state.devices_error = true;
+                    state.devices_error_text = L"LAN discovery failed.";
+                }
+                if (!PostMessageW(hwnd, devices_updated_message, 0, 0)) break;
+                std::unique_lock wait_lock(wait_mutex);
+                wait_condition.wait_for(wait_lock, token, std::chrono::seconds{5},
+                    [] { return false; });
+            }
+        });
         state.session = std::make_unique<aevqor::network::MonitorSession>();
         state.session->start(std::chrono::seconds{1},
             [](const std::vector<aevqor::network::ThroughputSample>& samples) {
@@ -348,20 +377,9 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
             });
         return 0;
     case WM_TIMER:
-        if (wParam == devices_timer) {
-            try {
-                const auto devices = aevqor::network::NetworkMonitor{}.enumerate_lan_devices();
-                std::lock_guard lock(state.mutex);
-                state.devices = devices;
-                state.devices_error = false;
-                state.devices_error_text.clear();
-            } catch (const std::exception& e) {
-                const std::string message = e.what();
-                std::lock_guard lock(state.mutex);
-                state.devices_error = true;
-                state.devices_error_text.assign(message.begin(), message.end());
-            }
-        }
+        if (wParam == refresh_timer) InvalidateRect(hwnd, nullptr, FALSE);
+        return 0;
+    case devices_updated_message:
         InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     case WM_LBUTTONUP: {
@@ -382,7 +400,10 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
     }
     case WM_DESTROY:
         KillTimer(hwnd, refresh_timer);
-        KillTimer(hwnd, devices_timer);
+        if (state.devices_worker.joinable()) {
+            state.devices_worker.request_stop();
+            state.devices_worker.join();
+        }
         if (state.session) { state.session->stop(); state.session.reset(); }
         PostQuitMessage(0);
         return 0;
