@@ -117,7 +117,10 @@ void draw_chart(HDC dc, RECT r) {
     fill(dc, r, panel);
     text(dc, r.left + 20, r.top + 17, L"Ancho de banda", white, state.medium);
     text(dc, r.left + 20, r.top + 48, L"Tráfico en tiempo real  ·  últimas 48 muestras", muted, state.small);
-    const int left = r.left + 22, right = r.right - 22, top = r.top + 92, bottom = r.bottom - 28;
+    const int left = r.left + 22, right = r.right - 22;
+    const int chartHeight = r.bottom - r.top;
+    const int top = r.top + (std::min)(92, (std::max)(54, chartHeight / 3));
+    const int bottom = (std::max)(top + 8, r.bottom - 28);
     for (int i = 0; i < 4; ++i) {
         const int y = top + (bottom - top) * i / 3;
         line_rect(dc, left, y, right, y, line);
