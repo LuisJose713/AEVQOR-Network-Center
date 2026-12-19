@@ -29,6 +29,7 @@ constexpr UINT devices_updated_message = WM_APP + 1;
 struct AppState {
     std::mutex mutex;
     std::vector<aevqor::network::ThroughputSample> samples;
+    std::vector<aevqor::network::InterfaceSnapshot> interfaces;
     std::vector<aevqor::network::LanDeviceSnapshot> devices;
     bool devices_error{};
     std::wstring devices_error_text;
@@ -239,6 +240,11 @@ void paint(HWND hwnd) {
                  L"     IPv6  " + widen(nic.ipv6), muted, state.small);
         }
     } else if (state.page == 1) {
+        std::vector<aevqor::network::InterfaceSnapshot> interfaces;
+        {
+            std::lock_guard lock(state.mutex);
+            interfaces = state.interfaces;
+        }
         RECT box{x, 112, x + contentWidth, height - 30};
         fill(dc, box, panel);
         text(dc, x + 22, 132, L"ADAPTER", muted, state.small);
@@ -246,24 +252,24 @@ void paint(HWND hwnd) {
         text(dc, x + contentWidth - 135, 132, L"STATUS", muted, state.small);
         line_rect(dc, x + 20, 168, x + contentWidth - 20, 168, line);
         int row = 0;
-        for (const auto& sample : samples) {
+        for (const auto& interface : interfaces) {
             const int y = 184 + row * 78;
-            text(dc, x + 22, y, widen(sample.interface.description), white, state.medium);
-            text(dc, x + 22, y + 29, widen(sample.interface.name), muted, state.small);
+            text(dc, x + 22, y, widen(interface.description), white, state.medium);
+            text(dc, x + 22, y + 29, widen(interface.name), muted, state.small);
             text(dc, x + contentWidth - 310, y + 10,
-                 widen(sample.interface.ipv4), muted, state.regular);
+                 widen(interface.ipv4), muted, state.regular);
             text(dc, x + contentWidth - 135, y + 10,
-                 sample.interface.operational ? L"●  Connected" : L"○  Disconnected",
-                 sample.interface.operational ? green : muted, state.small);
+                 interface.operational ? L"●  Connected" : L"○  Disconnected",
+                 interface.operational ? green : muted, state.small);
             line_rect(dc, x + 20, y + 65, x + contentWidth - 20, y + 65, line);
             ++row;
         }
-        if (samples.empty()) {
+        if (interfaces.empty()) {
             text(dc, x + 24, 205, failed ? error :
-                 L"No active network adapters are currently available.", muted, state.regular);
+                 L"Windows has not reported any network adapters yet.", muted, state.regular);
         }
         text(dc, x + 22, height - 64,
-             L"Interface inventory is read from the Windows networking stack.",
+             L"Complete adapter inventory · includes disconnected interfaces.",
              muted, state.small);
     } else {
         std::vector<aevqor::network::LanDeviceSnapshot> devices;
@@ -325,9 +331,12 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
             std::condition_variable_any wait_condition;
             while (!token.stop_requested()) {
                 try {
-                    auto devices = aevqor::network::NetworkMonitor{}.enumerate_lan_devices();
+                    aevqor::network::NetworkMonitor monitor;
+                    auto interfaces = monitor.enumerate_interfaces();
+                    auto devices = monitor.enumerate_lan_devices();
                     {
                         std::lock_guard lock(state.mutex);
+                        state.interfaces = std::move(interfaces);
                         state.devices = std::move(devices);
                         state.devices_error = false;
                         state.devices_error_text.clear();
