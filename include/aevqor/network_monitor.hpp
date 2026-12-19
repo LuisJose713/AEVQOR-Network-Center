@@ -1,0 +1,37 @@
+#pragma once
+
+#include <chrono>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace aevqor::network {
+
+struct InterfaceSnapshot {
+    std::uint32_t index{};
+    std::string name;
+    std::string description;
+    std::string ipv4;
+    std::string ipv6;
+    bool operational{};
+    std::uint64_t received_bytes{};
+    std::uint64_t sent_bytes{};
+};
+
+struct ThroughputSample {
+    InterfaceSnapshot interface;
+    double download_bytes_per_second{};
+    double upload_bytes_per_second{};
+
+    [[nodiscard]] double download_megabits_per_second() const noexcept;
+    [[nodiscard]] double upload_megabits_per_second() const noexcept;
+};
+
+class NetworkMonitor final {
+public:
+    [[nodiscard]] std::vector<InterfaceSnapshot> enumerate_interfaces() const;
+    [[nodiscard]] std::vector<ThroughputSample> sample(
+        std::chrono::milliseconds interval = std::chrono::seconds{1}) const;
+};
+
+} // namespace aevqor::network
