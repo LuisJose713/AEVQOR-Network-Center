@@ -1,8 +1,8 @@
 # AEVQOR Network Center
 
-Native Windows network monitoring and diagnostics.
+Native Windows network monitoring and diagnostics, with a custom dark desktop dashboard.
 
-## Current scope — 0.1 engine foundation
+## Current scope — 0.1 foundation + desktop shell
 
 - Enumerate network interfaces with Windows IP Helper APIs.
 - Read interface byte counters from Windows.
@@ -10,7 +10,9 @@ Native Windows network monitoring and diagnostics.
 - Report interface state, identity, IPv4 and IPv6 addresses.
 - Run repeated sampling on a dedicated C++20 worker thread.
 - Stop the worker safely and report worker exceptions through a callback.
-- Keep the monitoring core independent from the future desktop UI.
+- Keep the monitoring core independent from the desktop UI.
+- Provide a native Win32 dashboard with Overview and Network Interfaces views.
+- Display live throughput and adapter details from real Windows counters; no fabricated metrics.
 
 No simulated telemetry, cloud dependency, Java, or third-party runtime.
 
@@ -38,7 +40,7 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-After a successful build, launch `build\Release\network-monitor.exe`. It prints live interface throughput until you press Ctrl+C.
+After a successful build, launch `build\Release\aevqor-network-center.exe` for the desktop dashboard. The console harness remains available as `build\Release\network-monitor.exe`.
 
 ## Monitoring API
 
@@ -66,7 +68,7 @@ The session destructor also requests stop and joins the worker. Stop latency is 
 
 ## Project structure
 
-- `src/`: native monitoring engine and initial console harness.
+- `src/`: native monitoring engine, Win32 desktop dashboard, and console harness.
 - `include/`: public engine interfaces.
 - `tests/`: automated unit/configuration tests.
 
@@ -81,4 +83,4 @@ The session destructor also requests stop and joins the worker. Stop latency is 
 
 ## Validation status
 
-The repository contains build and test instructions, but a successful Windows build and runtime test must be confirmed on a Windows machine before this milestone is considered validated.
+The desktop shell is committed, but a successful Windows build and visual/runtime test must be confirmed on a Windows machine before this milestone is considered validated. The first UI milestone intentionally exposes only Overview and Network Interfaces; LAN device discovery and the other planned workspaces are not represented as finished features.
