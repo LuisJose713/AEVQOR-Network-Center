@@ -50,19 +50,38 @@ std::string address_to_string(const SOCKADDR* address) {
     return converted ? utf8(buffer) : std::string{};
 }
 
+std::string connection_type(ULONG type) {
+    switch (type) {
+    case IF_TYPE_ETHERNET_CSMACD: return "Ethernet";
+    case IF_TYPE_IEEE80211: return "Wi-Fi";
+    case IF_TYPE_WWANPP:
+    case IF_TYPE_WWANPP2: return "Red móvil";
+    case IF_TYPE_TUNNEL: return "Túnel";
+    case IF_TYPE_PPP: return "PPP";
+    case IF_TYPE_IEEE1394: return "FireWire";
+    default: return "Otro adaptador";
+    }
+}
+
+struct IfTableDeleter {
+    void operator()(MIB_IF_TABLE2* value) const noexcept {
+        if (value) FreeMibTable(value);
+    }
+};
+
 std::unordered_map<std::uint32_t, MIB_IF_ROW2> read_counters() {
     std::unordered_map<std::uint32_t, MIB_IF_ROW2> result;
-    PMIB_IF_TABLE2 table = nullptr;
-    const DWORD status = GetIfTable2(&table);
-    if (status != NO_ERROR || !table) {
+    PMIB_IF_TABLE2 raw_table = nullptr;
+    const DWORD status = GetIfTable2(&raw_table);
+    if (status != NO_ERROR || !raw_table) {
         throw std::runtime_error("Falló GetIfTable2. Código de error de Windows: " + std::to_string(status));
     }
+    std::unique_ptr<MIB_IF_TABLE2, IfTableDeleter> table(raw_table);
 
     for (ULONG i = 0; i < table->NumEntries; ++i) {
         const auto& row = table->Table[i];
         result.emplace(row.InterfaceIndex, row);
     }
-    FreeMibTable(table);
     return result;
 }
 
@@ -103,6 +122,7 @@ std::vector<InterfaceSnapshot> NetworkMonitor::enumerate_interfaces() const {
         item.index = adapter->IfIndex != 0 ? adapter->IfIndex : adapter->Ipv6IfIndex;
         item.name = adapter->AdapterName ? adapter->AdapterName : "";
         item.description = utf8(adapter->Description);
+        item.connection_type = connection_type(adapter->IfType);
         item.operational = adapter->OperStatus == IfOperStatusUp;
 
         for (auto* address = adapter->FirstUnicastAddress; address; address = address->Next) {
@@ -116,6 +136,8 @@ std::vector<InterfaceSnapshot> NetworkMonitor::enumerate_interfaces() const {
         if (const auto it = counters.find(item.index); it != counters.end()) {
             item.received_bytes = it->second.InOctets;
             item.sent_bytes = it->second.OutOctets;
+            item.link_speed_megabits_per_second =
+                static_cast<double>(it->second.TransmitLinkSpeed) / 1'000'000.0;
         }
         result.push_back(std::move(item));
     }
