@@ -18,6 +18,7 @@ Native Windows network monitoring and diagnostics, with a custom dark desktop da
 - Show connected and disconnected adapters in the Interfaces view; throughput sampling remains limited to operational adapters.
 - Show known LAN neighbors including IP, MAC, cache state, and router flag without blocking the interface during refresh.
 - Maintain a bounded, session-only LAN observation history with first-seen age, last-seen age, and observation count; absence from the neighbor cache is not presented as proof that a device is offline.
+- Clip long adapter/device lists to their content panels and adapt LAN table columns to the available window width.
 
 No simulated telemetry, cloud dependency, Java, or third-party runtime.
 
