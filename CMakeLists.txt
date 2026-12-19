@@ -21,6 +21,7 @@ endif()
 
 add_library(network_core
     src/network_monitor.cpp
+    src/network_diagnostics.cpp
 )
 target_include_directories(network_core PUBLIC include)
 target_compile_definitions(network_core PRIVATE WIN32_LEAN_AND_MEAN NOMINMAX)
