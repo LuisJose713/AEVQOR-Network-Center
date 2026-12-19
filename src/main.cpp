@@ -1,3 +1,5 @@
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #include "aevqor/network_monitor.hpp"
 
 #include <chrono>
@@ -16,37 +18,39 @@ void handle_interrupt(int) {
 }
 
 int main() {
+    SetConsoleOutputCP(CP_UTF8);
+    SetConsoleCP(CP_UTF8);
     std::signal(SIGINT, handle_interrupt);
 
     aevqor::network::MonitorSession session;
-    std::cout << "AEVQOR Network Center 0.1 - Live Network Monitor\n"
-              << "Sampling every second. Press Ctrl+C to stop.\n\n";
+    std::cout << "AEVQOR Centro de Red 0.1 - Monitoreo de red en tiempo real\n"
+              << "Muestreo cada segundo. Pulsa Ctrl+C para detener.\n\n";
 
     try {
         session.start(std::chrono::seconds{1},
             [](const std::vector<aevqor::network::ThroughputSample>& samples) {
                 if (samples.empty()) {
-                    std::cout << "No active network interfaces available for throughput sampling.\n";
+                    std::cout << "No hay interfaces de red activas disponibles para medir la velocidad.\n";
                     return;
                 }
 
                 for (const auto& sample : samples) {
                     const auto& nic = sample.interface;
                     std::cout << nic.description << " [" << nic.name << "]\n"
-                              << "  IPv4: " << (nic.ipv4.empty() ? "N/A" : nic.ipv4) << "\n"
-                              << "  IPv6: " << (nic.ipv6.empty() ? "N/A" : nic.ipv6) << "\n"
+                              << "  IPv4: " << (nic.ipv4.empty() ? "No disponible" : nic.ipv4) << "\n"
+                              << "  IPv6: " << (nic.ipv6.empty() ? "No disponible" : nic.ipv6) << "\n"
                               << std::fixed << std::setprecision(3)
-                              << "  Download: " << sample.download_megabits_per_second() << " Mbps\n"
-                              << "  Upload:   " << sample.upload_megabits_per_second() << " Mbps\n\n";
+                              << "  Descarga: " << sample.download_megabits_per_second() << " Mbps\n"
+                              << "  Subida:   " << sample.upload_megabits_per_second() << " Mbps\n\n";
                 }
             },
             [](std::exception_ptr error) {
                 try {
                     if (error) std::rethrow_exception(error);
                 } catch (const std::exception& exception) {
-                    std::cerr << "Monitoring session failed: " << exception.what() << '\n';
+                    std::cerr << "Falló la sesión de monitoreo: " << exception.what() << '\n';
                 } catch (...) {
-                    std::cerr << "Monitoring session failed with an unknown error.\n";
+                    std::cerr << "La sesión de monitoreo falló por un error desconocido.\n";
                 }
             });
 
@@ -56,7 +60,7 @@ int main() {
         session.stop();
         return 0;
     } catch (const std::exception& error) {
-        std::cerr << "Network monitor error: " << error.what() << '\n';
+        std::cerr << "Error del monitor de red: " << error.what() << '\n';
         return 1;
     }
 }
