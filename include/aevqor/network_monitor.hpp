@@ -18,6 +18,8 @@ struct InterfaceSnapshot {
     std::string description;
     std::string ipv4;
     std::string ipv6;
+    std::string gateway_ipv4;
+    std::vector<std::string> dns_servers;
     std::string connection_type;
     double link_speed_megabits_per_second{};
     bool operational{};
