@@ -12,8 +12,10 @@ Native Windows network monitoring and diagnostics, with a custom dark desktop da
 - Stop the worker safely and report worker exceptions through a callback.
 - Keep the monitoring core independent from the desktop UI.
 - Provide a native Win32 dashboard with Overview, Network Interfaces, and LAN Devices views.
+- Dispatch Win32 paint messages explicitly and render the dashboard through a buffered GDI paint path.
 - Display live throughput and adapter details from real Windows counters; no fabricated metrics.
-- Show IPv4 neighbors already present in the Windows neighbor cache, including IP, MAC, cache state, and router flag.
+- Refresh IPv4 neighbor-cache inventory on a stoppable background worker; UI updates are dispatched back to the window thread.
+- Show known neighbors including IP, MAC, cache state, and router flag without blocking the interface during refresh.
 
 No simulated telemetry, cloud dependency, Java, or third-party runtime.
 
