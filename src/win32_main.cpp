@@ -1,4 +1,5 @@
 #include "aevqor/network_monitor.hpp"
+#include "aevqor/network_diagnostics.hpp"
 
 #include <windows.h>
 #include <windowsx.h>
@@ -24,6 +25,7 @@ constexpr COLORREF green = RGB(77, 214, 151);
 constexpr COLORREF blue = RGB(89, 145, 255);
 constexpr UINT_PTR refresh_timer = 1;
 constexpr UINT devices_updated_message = WM_APP + 1;
+constexpr UINT diagnostics_updated_message = WM_APP + 2;
 
 struct LanHistoryEntry {
     aevqor::network::LanDeviceSnapshot device;
@@ -39,6 +41,9 @@ struct AppState {
     std::vector<aevqor::network::InterfaceSnapshot> interfaces;
     std::vector<aevqor::network::LanDeviceSnapshot> devices;
     std::vector<LanHistoryEntry> lan_history;
+    std::vector<aevqor::network::InterfaceDiagnostics> diagnostics;
+    bool diagnostics_ready{};
+    bool diagnostics_error{};
     bool devices_error{};
     std::wstring devices_error_text;
     std::array<double, 48> download{};
@@ -55,6 +60,7 @@ struct AppState {
     HFONT small{};
     std::unique_ptr<aevqor::network::MonitorSession> session;
     std::jthread devices_worker;
+    std::jthread diagnostics_worker;
 } state;
 
 std::wstring widen(const std::string& value) {
@@ -163,9 +169,9 @@ void draw_sidebar(HDC dc, int height) {
     text(dc, 25, 58, L"CENTRO DE RED", cyan, state.small);
     line_rect(dc, 20, 103, 216, 103, line);
     text(dc, 24, 126, L"ÁREAS DE TRABAJO", muted, state.small);
-    const wchar_t* labels[] = {L"Resumen", L"Interfaces", L"Dispositivos de red local"};
-    const wchar_t* glyphs[] = {L"◫", L"▦", L"⌘"};
-    for (int i = 0; i < 3; ++i) {
+    const wchar_t* labels[] = {L"Resumen", L"Interfaces", L"Dispositivos LAN", L"Diagnóstico"};
+    const wchar_t* glyphs[] = {L"◫", L"▦", L"⌘", L"⌁"};
+    for (int i = 0; i < 4; ++i) {
         RECT item{12, 160 + i * 52, 224, 204 + i * 52};
         if (state.page == i) fill(dc, item, RGB(27, 47, 65), 9);
         text(dc, 28, 165 + i * 52, glyphs[i], state.page == i ? cyan : muted, state.medium);
@@ -198,10 +204,12 @@ void paint(HWND hwnd) {
     draw_sidebar(dc, height);
     const int x = 270, contentWidth = (std::max)(320, width - x - 34);
     const wchar_t* page_title = state.page == 0 ? L"Resumen de red" :
-        (state.page == 1 ? L"Interfaces de red" : L"Dispositivos de red local");
+        (state.page == 1 ? L"Interfaces de red" :
+         (state.page == 2 ? L"Dispositivos de red local" : L"Diagnóstico de conectividad"));
     const wchar_t* page_subtitle = state.page == 0 ? L"El estado de tu conexión, de un vistazo." :
         (state.page == 1 ? L"Adaptadores físicos y virtuales detectados por Windows." :
-         L"Dispositivos registrados en la caché de vecinos de Windows.");
+         (state.page == 2 ? L"Dispositivos registrados en la caché de vecinos de Windows." :
+          L"Pruebas ICMP por adaptador: gateway local y alcance IPv4 externo."));
     text(dc, x, 24, page_title, white, state.heading);
     text(dc, x, 61, page_subtitle, muted, state.regular);
     text(dc, width - 190, 28, L"EN VIVO  ●", green, state.small);
@@ -318,7 +326,7 @@ void paint(HWND hwnd) {
         text(dc, x + 22, height - 64,
              L"Inventario completo · incluye interfaces desconectadas · usa la rueda para desplazarte.",
              muted, state.small);
-    } else {
+    } else if (state.page == 2) {
         std::vector<LanHistoryEntry> history;
         bool discovery_failed = false;
         std::wstring discovery_error;
@@ -381,6 +389,69 @@ void paint(HWND hwnd) {
             std::to_wstring(active_count) + L" en caché · " +
             std::to_wstring(history.size()) + L" observados · usa la rueda para desplazarte";
         text(dc, x + 22, height - 64, summary, muted, state.small);
+    }
+
+    } else {
+        std::vector<aevqor::network::InterfaceDiagnostics> diagnostics;
+        bool ready = false, diagnostic_error = false;
+        {
+            std::lock_guard lock(state.mutex);
+            diagnostics = state.diagnostics;
+            ready = state.diagnostics_ready;
+            diagnostic_error = state.diagnostics_error;
+        }
+        RECT box{x, 112, x + contentWidth, height - 30};
+        fill(dc, box, panel);
+        text(dc, x + 22, 132, L"ADAPTADOR / DIRECCIÓN LOCAL", muted, state.small);
+        text(dc, x + contentWidth - 470, 132, L"GATEWAY · LATENCIA / PÉRDIDA", muted, state.small);
+        text(dc, x + contentWidth - 230, 132, L"IPv4 EXTERNA", muted, state.small);
+        line_rect(dc, x + 20, 168, x + contentWidth - 20, 168, line);
+        auto probe_text = [](const aevqor::network::ProbeResult& probe) {
+            using aevqor::network::ProbeStatus;
+            if (probe.status == ProbeStatus::unavailable) return std::wstring(L"No disponible");
+            if (probe.status == ProbeStatus::error) return std::wstring(L"Error ") + std::to_wstring(probe.system_error);
+            if (probe.status == ProbeStatus::no_response) return std::wstring(L"Sin respuesta ICMP · 100% pérdida");
+            return std::to_wstring(probe.average_latency_ms).substr(0, 5) +
+                L" ms · " + std::to_wstring(probe.packet_loss_percent).substr(0, 4) + L"% pérdida";
+        };
+        int row = 0;
+        const int listTop = 176, listBottom = height - 92;
+        const int visibleRows = (std::max)(1, (listBottom - listTop) / 112);
+        const int maxOffset = (std::max)(0, static_cast<int>(diagnostics.size()) - visibleRows);
+        const int offset = (std::clamp)(state.scroll_offset, 0, maxOffset);
+        IntersectClipRect(dc, x + 12, listTop, x + contentWidth - 12, listBottom);
+        for (const auto& item : diagnostics) {
+            const int y = 184 + (row - offset) * 112;
+            text(dc, x + 22, y + 2, widen(item.interface_name), white, state.medium);
+            text(dc, x + 22, y + 29, widen(item.local_ipv4) + L"  ·  Índice " +
+                 std::to_wstring(item.interface_index), muted, state.small);
+            text(dc, x + contentWidth - 470, y + 2,
+                 L"Gateway " + probe_text(item.gateway),
+                 item.gateway.status == aevqor::network::ProbeStatus::success ? green : muted,
+                 state.regular);
+            text(dc, x + contentWidth - 470, y + 31,
+                 L"Destino 1.1.1.1  " + probe_text(item.internet),
+                 item.internet.status == aevqor::network::ProbeStatus::success ? cyan : muted,
+                 state.regular);
+            text(dc, x + 22, y + 57,
+                 L"Prueba por esta interfaz · " +
+                 std::to_wstring(item.gateway.packets_received) + L"/" +
+                 std::to_wstring(item.gateway.packets_sent) + L" respuestas al gateway",
+                 muted, state.small);
+            line_rect(dc, x + 20, y + 92, x + contentWidth - 20, y + 92, line);
+            ++row;
+        }
+        if (diagnostics.empty()) {
+            const std::wstring message = !ready
+                ? L"Preparando pruebas de conectividad por adaptador…"
+                : (diagnostic_error ? L"No fue posible completar el diagnóstico."
+                                    : L"No hay interfaces IPv4 operativas con las que probar.");
+            text(dc, x + 24, 205, message, muted, state.regular);
+        }
+        SelectClipRgn(dc, nullptr);
+        text(dc, x + 22, height - 64,
+             L"ICMP · 2 solicitudes por destino · actualización periódica · sin respuesta no significa equipo desconectado.",
+             muted, state.small);
     }
 
     BitBlt(target, 0, 0, width, height, dc, 0, 0, SRCCOPY);
@@ -457,6 +528,33 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
                     [] { return false; });
             }
         });
+        state.diagnostics_worker = std::jthread([hwnd](std::stop_token token) {
+            std::mutex wait_mutex;
+            std::condition_variable_any wait_condition;
+            while (!token.stop_requested()) {
+                bool failed = false;
+                try {
+                    aevqor::network::NetworkMonitor monitor;
+                    const auto interfaces = monitor.enumerate_interfaces();
+                    aevqor::network::NetworkDiagnostics diagnostics;
+                    auto results = diagnostics.diagnose_interfaces(interfaces, 2, 350, 4);
+                    std::lock_guard lock(state.mutex);
+                    state.diagnostics = std::move(results);
+                    state.diagnostics_ready = true;
+                    state.diagnostics_error = false;
+                } catch (...) {
+                    failed = true;
+                    std::lock_guard lock(state.mutex);
+                    state.diagnostics_ready = true;
+                    state.diagnostics_error = true;
+                }
+                if (!PostMessageW(hwnd, diagnostics_updated_message, 0, 0)) break;
+                std::unique_lock wait_lock(wait_mutex);
+                wait_condition.wait_for(wait_lock, token, std::chrono::seconds{10},
+                    [] { return false; });
+                if (failed && token.stop_requested()) break;
+            }
+        });
         state.session = std::make_unique<aevqor::network::MonitorSession>();
         state.session->start(std::chrono::seconds{1},
             [](const std::vector<aevqor::network::ThroughputSample>& samples) {
@@ -489,15 +587,16 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
         if (wParam == refresh_timer) InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     case devices_updated_message:
+    case diagnostics_updated_message:
         InvalidateRect(hwnd, nullptr, FALSE);
         return 0;
     case WM_LBUTTONUP: {
         const int x = GET_X_LPARAM(lParam), y = GET_Y_LPARAM(lParam);
-        if (x < 236 && y >= 150 && y < 308) {
+        if (x < 236 && y >= 150 && y < 368) {
             state.page = (y - 160) / 52;
             state.scroll_offset = 0;
             if (state.page < 0) state.page = 0;
-            if (state.page > 2) state.page = 2;
+            if (state.page > 3) state.page = 3;
             InvalidateRect(hwnd, nullptr, TRUE);
         }
         return 0;
@@ -520,6 +619,10 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
     }
     case WM_DESTROY:
         KillTimer(hwnd, refresh_timer);
+        if (state.diagnostics_worker.joinable()) {
+            state.diagnostics_worker.request_stop();
+            state.diagnostics_worker.join();
+        }
         if (state.devices_worker.joinable()) {
             state.devices_worker.request_stop();
             state.devices_worker.join();
