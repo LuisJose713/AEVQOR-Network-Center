@@ -22,6 +22,9 @@ if(BUILD_TESTING)
     add_executable(throughput-tests tests/throughput_tests.cpp)
     target_link_libraries(throughput-tests PRIVATE network_metrics)
     add_test(NAME throughput-tests COMMAND throughput-tests)
+    add_executable(layout-tests tests/layout_tests.cpp)
+    target_include_directories(layout-tests PRIVATE src)
+    add_test(NAME layout-tests COMMAND layout-tests)
 endif()
 
 if(NOT WIN32)
@@ -43,7 +46,13 @@ endif()
 add_executable(network-monitor src/main.cpp)
 target_link_libraries(network-monitor PRIVATE network_core)
 
-add_executable(aevqor-network-center WIN32 src/win32_main.cpp)
+add_executable(aevqor-network-center WIN32
+    src/win32_main.cpp
+    src/ui/model.cpp
+    src/ui/workers.cpp
+    src/ui/canvas.cpp
+    src/ui/views.cpp
+)
 target_link_libraries(aevqor-network-center PRIVATE network_core user32 gdi32)
 target_compile_definitions(aevqor-network-center PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
 if(MSVC)
