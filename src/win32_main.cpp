@@ -3,6 +3,7 @@
 #include "aevqor/network_monitor.hpp"
 
 #include <windows.h>
+#include <windowsx.h>
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -104,10 +105,12 @@ void draw_chart(HDC dc, RECT r) {
         line_rect(dc, left, y, right, y, line);
     }
     std::array<double, 48> down{}, up{};
+    std::size_t cursor = 0;
     {
         std::lock_guard lock(state.mutex);
         down = state.download;
         up = state.upload;
+        cursor = state.cursor;
     }
     double maxValue = 1.0;
     for (double v : down) maxValue = (std::max)(maxValue, v);
@@ -117,7 +120,7 @@ void draw_chart(HDC dc, RECT r) {
         HPEN pen = CreatePen(PS_SOLID, 2, color);
         auto old = SelectObject(dc, pen);
         for (int i = 0; i < 48; ++i) {
-            const int index = (static_cast<int>(state.cursor) + i) % 48;
+            const int index = (static_cast<int>(cursor) + i) % 48;
             const int x = left + (right - left) * i / 47;
             const int y = bottom - static_cast<int>((bottom - top) * values[index] / maxValue);
             if (i == 0) MoveToEx(dc, x, y, nullptr); else LineTo(dc, x, y);
