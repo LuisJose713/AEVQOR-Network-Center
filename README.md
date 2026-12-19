@@ -18,7 +18,10 @@ Aplicación nativa para supervisar y diagnosticar redes en Windows, con un panel
 - Mostrar los adaptadores conectados y desconectados en la sección Interfaces; las mediciones de velocidad se limitan a los adaptadores operativos.
 - Mostrar los dispositivos vecinos conocidos de la red local, incluida su IP, MAC, estado de caché e identificación de enrutador, sin bloquear la interfaz durante la actualización.
 - Mantener un historial limitado a la sesión de los dispositivos observados en la red local, con primera y última detección y número de observaciones; la ausencia en la caché de vecinos no se presenta como prueba de que un dispositivo esté desconectado.
-- Adaptar el resumen a ventanas compactas reorganizando las cuatro métricas en dos filas cuando el ancho disponible es reducido.\n- Permitir desplazarse con la rueda del ratón por inventarios extensos de interfaces y dispositivos sin dibujar filas fuera del área de contenido.\n- Mantener el tamaño mínimo de ventana alineado con el espacio necesario para las tarjetas, el gráfico y el panel inferior.
+- Adaptar el resumen a ventanas compactas reorganizando las cuatro métricas en dos filas cuando el ancho disponible es reducido.
+- Permitir desplazarse con la rueda del ratón por inventarios extensos de interfaces y dispositivos sin dibujar filas fuera del área de contenido.
+- Mostrar para cada adaptador su tecnología de conexión y la velocidad nominal de enlace informada por Windows.
+- Mantener el tamaño mínimo de ventana alineado con el espacio necesario para las tarjetas, el gráfico y el panel inferior.
 
 Sin métricas simuladas, servicios en la nube, Java ni dependencias de ejecución de terceros.
 
@@ -89,4 +92,4 @@ El destructor de la sesión también solicita la detención y espera a que termi
 
 ## Estado de validación
 
-La interfaz de escritorio está publicada con adaptación del resumen para ventanas compactas y desplazamiento mediante la rueda del ratón en las listas. Es necesario confirmar una compilación correcta y realizar pruebas visuales y de ejecución en Windows antes de considerar validado este hito. La aplicación ofrece actualmente las secciones Resumen, Interfaces de red y Dispositivos de red local. La sección Dispositivos de red local utiliza detección pasiva mediante la caché de vecinos de Windows: muestra los equipos que Windows ya conoce, no todos los dispositivos de la subred. No realiza un escaneo activo de la subred, no identifica nombres de equipo ni fabricantes y no garantiza un inventario completo.
+La interfaz de escritorio está publicada con adaptación del resumen para ventanas compactas, desplazamiento mediante la rueda del ratón y detalles de tecnología y velocidad nominal de enlace por adaptador. Es necesario confirmar una compilación correcta y realizar pruebas visuales y de ejecución en Windows antes de considerar validado este hito. La aplicación ofrece actualmente las secciones Resumen, Interfaces de red y Dispositivos de red local. La sección Dispositivos de red local utiliza detección pasiva mediante la caché de vecinos de Windows: muestra los equipos que Windows ya conoce, no todos los dispositivos de la subred. No realiza un escaneo activo de la subred, no identifica nombres de equipo ni fabricantes y no garantiza un inventario completo.
