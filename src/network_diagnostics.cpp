@@ -3,6 +3,8 @@
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <windows.h>
+#include <iphlpapi.h>
+#include <ipexport.h>
 #include <icmpapi.h>
 
 #include <algorithm>
