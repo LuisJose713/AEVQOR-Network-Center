@@ -3,7 +3,8 @@ param(
     [string]$BuildDirectory = "build",
     [string]$Configuration = "Release",
     [string]$Generator = "Visual Studio 17 2022",
-    [string]$Architecture = "x64"
+    [string]$Architecture = "x64",
+    [switch]$Launch
 )
 
 $ErrorActionPreference = "Stop"
@@ -46,7 +47,13 @@ try {
     Write-Host "La compilación y las pruebas finalizaron correctamente."
     Write-Host "Aplicación: $desktopExecutable"
     Write-Host "Consola: $consoleExecutable"
-    Write-Host "Inicia la aplicación de escritorio para revisar el panel."
+
+    if ($Launch) {
+        Write-Host "==> Iniciando AEVQOR Network Center"
+        Start-Process -FilePath $desktopExecutable
+    } else {
+        Write-Host "Inicia la aplicación de escritorio para revisar el panel."
+    }
 }
 finally {
     Pop-Location
