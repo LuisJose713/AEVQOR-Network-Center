@@ -229,8 +229,7 @@ void paint(HWND hwnd) {
         const int cardW = (contentWidth - gap * (columns - 1)) / columns;
         const int cardH = 126;
         const int top = 112;
-        const int secondRow = compact ? 1 : 0;
-        metric_card(dc, {x, top, x + cardW, top + cardH}, L"DESCARGA",
+            metric_card(dc, {x, top, x + cardW, top + cardH}, L"DESCARGA",
                     hasSample ? std::to_wstring(down).substr(0, 5) : L"—", L"Mbps", cyan,
                     L"Velocidad actual");
         metric_card(dc, {x + cardW + gap, top, x + 2 * cardW + gap, top + cardH},
@@ -282,7 +281,16 @@ void paint(HWND hwnd) {
         for (const auto& interface : interfaces) {
             const int y = 184 + (row - offset) * 78;
             text(dc, x + 22, y, widen(interface.description), white, state.medium);
-            text(dc, x + 22, y + 29, widen(interface.name), muted, state.small);
+            std::wstring details = widen(interface.name) + L"  ·  " +
+                widen(interface.connection_type);
+            if (interface.link_speed_megabits_per_second > 0.0) {
+                details += L"  ·  Enlace " +
+                    std::to_wstring(interface.link_speed_megabits_per_second).substr(0, 6) +
+                    L" Mbps";
+            } else {
+                details += L"  ·  Velocidad no disponible";
+            }
+            text(dc, x + 22, y + 29, details, muted, state.small);
             text(dc, x + contentWidth - 310, y + 10,
                  widen(interface.ipv4), muted, state.regular);
             text(dc, x + contentWidth - 135, y + 10,
@@ -484,7 +492,9 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
         return 0;
     }
     case WM_MOUSEWHEEL: {
-        if (GET_X_LPARAM(lParam) >= 236) {
+        POINT cursor{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
+        ScreenToClient(hwnd, &cursor);
+        if (cursor.x >= 236 && state.page != 0) {
             const int direction = GET_WHEEL_DELTA_WPARAM(wParam) > 0 ? -3 : 3;
             state.scroll_offset = (std::max)(0, state.scroll_offset + direction);
             InvalidateRect(hwnd, nullptr, FALSE);
