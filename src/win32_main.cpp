@@ -400,7 +400,6 @@ void paint(HWND hwnd) {
             return a.last_seen > b.last_seen;
         });
         RECT area{x, 132, right, height - 34};
-        fill(dc, panel, panel, 0);
         fill(dc, area, panel, 7);
         text(dc, x + 20, 149, L"DIRECCIÓN IPv4", muted, state.small);
         text(dc, x + 260, 149, L"DIRECCIÓN MAC", muted, state.small);
