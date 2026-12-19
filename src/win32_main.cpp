@@ -14,18 +14,18 @@
 #include <vector>
 
 namespace {
-constexpr COLORREF bg = RGB(10, 14, 22);
-constexpr COLORREF panel = RGB(17, 24, 36);
-constexpr COLORREF panel2 = RGB(21, 30, 44);
-constexpr COLORREF line = RGB(39, 51, 69);
-constexpr COLORREF muted = RGB(133, 149, 171);
-constexpr COLORREF white = RGB(235, 242, 250);
-constexpr COLORREF cyan = RGB(58, 205, 226);
-constexpr COLORREF green = RGB(77, 214, 151);
-constexpr COLORREF blue = RGB(89, 145, 255);
-constexpr COLORREF violet = RGB(145, 116, 255);
-constexpr COLORREF surface = RGB(20, 28, 41);
-constexpr COLORREF border = RGB(37, 49, 66);
+constexpr COLORREF bg = RGB(14, 17, 23);
+constexpr COLORREF panel = RGB(22, 27, 35);
+constexpr COLORREF panel2 = RGB(28, 34, 43);
+constexpr COLORREF line = RGB(43, 51, 62);
+constexpr COLORREF muted = RGB(145, 155, 169);
+constexpr COLORREF white = RGB(238, 241, 245);
+constexpr COLORREF cyan = RGB(87, 177, 190);
+constexpr COLORREF green = RGB(104, 190, 145);
+constexpr COLORREF blue = RGB(112, 151, 210);
+constexpr COLORREF violet = RGB(151, 139, 194);
+constexpr COLORREF surface = RGB(25, 31, 40);
+constexpr COLORREF border = RGB(46, 55, 67);
 constexpr UINT_PTR refresh_timer = 1;
 constexpr UINT devices_updated_message = WM_APP + 1;
 constexpr UINT diagnostics_updated_message = WM_APP + 2;
@@ -174,26 +174,26 @@ void draw_chart(HDC dc, RECT r) {
 }
 
 void draw_sidebar(HDC dc, int height) {
-    RECT side{0, 0, 236, height};
+    RECT side{0, 0, 248, height};
     fill(dc, side, RGB(11, 16, 25), 0);
-    RECT brand_mark{22, 25, 27, 58};
+    RECT brand_mark{24, 27, 28, 59};
     fill(dc, brand_mark, cyan, 2);
-    text(dc, 39, 20, L"AEVQOR", white, state.heading);
-    text(dc, 40, 55, L"NETWORK CENTER", cyan, state.small);
+    text(dc, 40, 22, L"AEVQOR", white, state.heading);
+    text(dc, 41, 57, L"NETWORK CENTER  /  DESKTOP", muted, state.small);
     text(dc, 22, 101, L"ESPACIO DE TRABAJO", muted, state.small);
-    line_rect(dc, 20, 126, 216, 126, line);
+    line_rect(dc, 22, 128, 226, 128, line);
     text(dc, 22, 149, L"MONITOREO", muted, state.small);
     const wchar_t* labels[] = {L"Vista general", L"Interfaces", L"Red local", L"Diagnóstico"};
     const wchar_t* glyphs[] = {L"◫", L"▦", L"⌘", L"⌁"};
     for (int i = 0; i < 4; ++i) {
-        RECT item{12, 177 + i * 56, 224, 223 + i * 56};
+        RECT item{14, 174 + i * 58, 232, 222 + i * 58};
         if (state.page == i) {
             fill(dc, item, RGB(25, 43, 61), 8);
-            RECT marker{12, 188 + i * 56, 15, 212 + i * 56};
+            RECT marker{14, 186 + i * 58, 17, 210 + i * 58};
             fill(dc, marker, cyan, 2);
         }
-        text(dc, 29, 183 + i * 56, glyphs[i], state.page == i ? cyan : muted, state.medium);
-        text(dc, 61, 183 + i * 56, labels[i], state.page == i ? white : muted, state.medium);
+        text(dc, 32, 181 + i * 58, glyphs[i], state.page == i ? cyan : muted, state.medium);
+        text(dc, 66, 181 + i * 58, labels[i], state.page == i ? white : muted, state.medium);
     }
     RECT status{16, height - 104, 220, height - 22};
     fill(dc, status, panel, 9);
@@ -217,7 +217,7 @@ void paint(HWND hwnd) {
     DeleteObject(background);
 
     draw_sidebar(dc, height);
-    const int x = 270, contentWidth = (std::max)(320, width - x - 34);
+    const int x = 286, contentWidth = (std::max)(320, width - x - 42);
     const wchar_t* page_title = state.page == 0 ? L"Resumen de red" :
         (state.page == 1 ? L"Interfaces de red" :
          (state.page == 2 ? L"Dispositivos de red local" : L"Diagnóstico de conectividad"));
@@ -244,50 +244,82 @@ void paint(HWND hwnd) {
     }
 
     if (state.page == 0) {
-        double down = 0, up = 0;
-        for (const auto& s : samples) {
-            down += s.download_megabits_per_second();
-            up += s.upload_megabits_per_second();
+        std::vector<aevqor::network::InterfaceSnapshot> interfaces;
+        {
+            std::lock_guard lock(state.mutex);
+            interfaces = state.interfaces;
         }
-        const int gap = 16;
-        const bool compact = contentWidth < 900;
-        const int columns = compact ? 2 : 4;
-        const int cardW = (contentWidth - gap * (columns - 1)) / columns;
-        const int cardH = 126;
-        const int top = 112;
-            metric_card(dc, {x, top, x + cardW, top + cardH}, L"DESCARGA",
-                    hasSample ? std::to_wstring(down).substr(0, 5) : L"—", L"Mbps", cyan,
-                    L"Velocidad actual");
-        metric_card(dc, {x + cardW + gap, top, x + 2 * cardW + gap, top + cardH},
-                    L"SUBIDA", hasSample ? std::to_wstring(up).substr(0, 5) : L"—",
-                    L"Mbps", blue, L"Velocidad actual");
-        const int thirdX = compact ? x : x + 2 * (cardW + gap);
-        const int fourthX = compact ? x + cardW + gap : x + 3 * (cardW + gap);
-        const int secondTop = top + (compact ? cardH + gap : 0);
-        metric_card(dc, {thirdX, secondTop, thirdX + cardW, secondTop + cardH},
-                    L"ADAPTADORES", std::to_wstring(samples.size()), L"activos", green,
-                    L"Detectados por Windows");
-        metric_card(dc, {fourthX, secondTop, fourthX + cardW, secondTop + cardH},
-                    L"MONITOREO", failed ? L"Error" : (hasSample ? L"Activo" : L"Iniciando"),
-                    L"", failed ? RGB(255, 115, 115) : green, L"Sesión local");
-
-        const int chartTop = compact ? 398 : 258;
-        draw_chart(dc, {x, chartTop, x + contentWidth, height - 198});
-        RECT box{x, height - 174, x + contentWidth, height - 30};
-        fill(dc, box, surface, 10);
-        text(dc, x + 20, height - 160, L"INTERFAZ PRINCIPAL", cyan, state.small);
-        text(dc, x + 20, height - 130, L"Conexión activa", white, state.medium);
-        if (samples.empty()) {
-            text(dc, x + 20, height - 112,
-                 failed ? error : L"Esperando datos de las interfaces de red de Windows…",
-                 muted, state.regular);
+        double down = 0.0, up = 0.0;
+        for (const auto& sample : samples) {
+            down += sample.download_megabits_per_second();
+            up += sample.upload_megabits_per_second();
+        }
+        const auto active = std::count_if(interfaces.begin(), interfaces.end(),
+            [](const auto& item) { return item.operational; });
+        const int gap = 18;
+        const int rightW = (std::max)(250, contentWidth / 3);
+        const int leftW = contentWidth - rightW - gap;
+        const int top = 116;
+        // Main connection panel: hierarchy is built around the real active interface.
+        RECT hero{x, top, x + leftW, top + 226};
+        fill(dc, hero, panel, 12);
+        HPEN heroPen = CreatePen(PS_SOLID, 1, border);
+        auto oldHeroPen = SelectObject(dc, heroPen);
+        auto oldHeroBrush = SelectObject(dc, GetStockObject(NULL_BRUSH));
+        RoundRect(dc, hero.left, hero.top, hero.right, hero.bottom, 12, 12);
+        SelectObject(dc, oldHeroBrush); SelectObject(dc, oldHeroPen); DeleteObject(heroPen);
+        text(dc, x + 24, top + 18, L"ESTADO DE LA CONEXIÓN", muted, state.small);
+        RECT live{hero.right - 158, top + 17, hero.right - 22, top + 45};
+        fill(dc, live, RGB(29, 49, 43), 6);
+        RECT dot{x + leftW - 140, top + 27, x + leftW - 132, top + 35};
+        fill(dc, dot, green, 4);
+        text(dc, hero.right - 128, top + 15, failed ? L"CON ALERTAS" : L"EN OBSERVACIÓN",
+             failed ? RGB(225, 166, 133) : green, state.small);
+        const auto primary = std::find_if(samples.begin(), samples.end(),
+            [](const auto& item) { return item.interface.operational; });
+        if (primary != samples.end()) {
+            text(dc, x + 24, top + 62, widen(primary->interface.description), white, state.heading);
+            text(dc, x + 24, top + 108, widen(primary->interface.connection_type) +
+                 L"   /   " + widen(primary->interface.ipv4), muted, state.regular);
+            text(dc, x + 24, top + 145, L"Descarga", muted, state.small);
+            text(dc, x + 24, top + 164, std::to_wstring(down).substr(0, 6) + L" Mbps",
+                 cyan, state.heading);
+            text(dc, x + 260, top + 145, L"Subida", muted, state.small);
+            text(dc, x + 260, top + 164, std::to_wstring(up).substr(0, 6) + L" Mbps",
+                 blue, state.heading);
         } else {
-            const auto& nic = samples.front().interface;
-            text(dc, x + 20, height - 121, widen(nic.description), white, state.medium);
-            text(dc, x + 20, height - 88, L"IPv4  " + widen(nic.ipv4) +
-                 L"     IPv6  " + widen(nic.ipv6), muted, state.small);
+            text(dc, x + 24, top + 72, hasSample ? L"Esperando interfaz activa" :
+                 L"Buscando actividad de red", white, state.heading);
+            text(dc, x + 24, top + 124, failed ? error :
+                 L"Los datos aparecerán cuando Windows informe tráfico de un adaptador operativo.",
+                 muted, state.regular);
         }
-    } else if (state.page == 1) {
+        line_rect(dc, x + 24, top + 205, hero.right - 24, top + 205, line);
+        text(dc, x + 24, top + 207, L"MEDICIÓN LOCAL  ·  CONTADORES REALES DE WINDOWS",
+             muted, state.small);
+
+        // Compact operational summary at the right.
+        const int rx = hero.right + gap;
+        RECT status{rx, top, rx + rightW, top + 106};
+        fill(dc, status, panel, 12);
+        text(dc, rx + 20, top + 15, L"ADAPTADORES ACTIVOS", muted, state.small);
+        text(dc, rx + 20, top + 42, std::to_wstring(active), white, state.heading);
+        text(dc, rx + 82, top + 53, L"de " + std::to_wstring(interfaces.size()) + L" detectados",
+             muted, state.regular);
+        line_rect(dc, rx + 20, top + 82, rx + rightW - 20, top + 82, line);
+        text(dc, rx + 20, top + 83, L"Inventario de Windows", muted, state.small);
+
+        RECT monitor{rx, top + 120, rx + rightW, top + 226};
+        fill(dc, monitor, panel, 12);
+        text(dc, rx + 20, top + 135, L"MONITOREO", muted, state.small);
+        text(dc, rx + 20, top + 161, failed ? L"Revisar estado" :
+             (hasSample ? L"Funcionando" : L"Iniciando"), failed ? RGB(225,166,133) : green,
+             state.medium);
+        text(dc, rx + 20, top + 192, L"Actualización cada segundo", muted, state.small);
+
+        const int chartTop = top + 246;
+        draw_chart(dc, {x, chartTop, x + contentWidth, height - 30});
+    }    } else if (state.page == 1) {
         std::vector<aevqor::network::InterfaceSnapshot> interfaces;
         {
             std::lock_guard lock(state.mutex);
@@ -627,7 +659,7 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
     case WM_MOUSEWHEEL: {
         POINT cursor{GET_X_LPARAM(lParam), GET_Y_LPARAM(lParam)};
         ScreenToClient(hwnd, &cursor);
-        if (cursor.x >= 236 && state.page != 0) {
+        if (cursor.x >= 248 && state.page != 0) {
             const int direction = GET_WHEEL_DELTA_WPARAM(wParam) > 0 ? -3 : 3;
             state.scroll_offset = (std::max)(0, state.scroll_offset + direction);
             InvalidateRect(hwnd, nullptr, FALSE);
