@@ -319,7 +319,7 @@ void paint(HWND hwnd) {
 
         const int chartTop = top + 246;
         draw_chart(dc, {x, chartTop, x + contentWidth, height - 30});
-    }    } else if (state.page == 1) {
+    } else if (state.page == 1) {
         std::vector<aevqor::network::InterfaceSnapshot> interfaces;
         {
             std::lock_guard lock(state.mutex);
