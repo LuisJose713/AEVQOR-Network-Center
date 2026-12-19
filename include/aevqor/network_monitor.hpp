@@ -23,6 +23,15 @@ struct InterfaceSnapshot {
     std::uint64_t sent_bytes{};
 };
 
+
+struct LanDeviceSnapshot {
+    std::uint32_t interface_index{};
+    std::string ipv4;
+    std::string mac_address;
+    std::string state;
+    bool is_router{};
+};
+
 struct ThroughputSample {
     InterfaceSnapshot interface;
     double download_bytes_per_second{};
@@ -35,6 +44,9 @@ struct ThroughputSample {
 class NetworkMonitor final {
 public:
     [[nodiscard]] std::vector<InterfaceSnapshot> enumerate_interfaces() const;
+    // Returns IPv4 neighbors currently known to the Windows neighbor cache.
+    // This is passive discovery, not an exhaustive active LAN scan.
+    [[nodiscard]] std::vector<LanDeviceSnapshot> enumerate_lan_devices() const;
     [[nodiscard]] std::vector<ThroughputSample> sample(
         std::chrono::milliseconds interval = std::chrono::seconds{1}) const;
 };
