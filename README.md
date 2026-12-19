@@ -4,21 +4,21 @@ Aplicación nativa para supervisar y diagnosticar redes en Windows, con un panel
 
 ## Alcance actual — base 0.1 e interfaz de escritorio
 
-- Enumerate network interfaces with Windows IP Helper APIs.
-- Read interface byte counters from Windows.
-- Calculate upload/download throughput from counter deltas.
-- Report interface state, identity, IPv4 and IPv6 addresses.
-- Run repeated sampling on a dedicated C++20 worker thread.
-- Stop the worker safely and report worker exceptions through a callback.
-- Keep the monitoring core independent from the desktop UI.
-- Provide a native Win32 dashboard with Overview, Network Interfaces, and LAN Devices views.
-- Dispatch Win32 paint messages explicitly and render the dashboard through a buffered GDI paint path.
-- Display live throughput and adapter details from real Windows counters; no fabricated metrics.
-- Refresh the complete Windows adapter inventory and IPv4 neighbor cache on a stoppable background worker; UI updates are dispatched back to the window thread.
-- Show connected and disconnected adapters in the Interfaces view; throughput sampling remains limited to operational adapters.
-- Show known LAN neighbors including IP, MAC, cache state, and router flag without blocking the interface during refresh.
-- Maintain a bounded, session-only LAN observation history with first-seen age, last-seen age, and observation count; absence from the neighbor cache is not presented as proof that a device is offline.
-- Clip long adapter/device lists to their content panels and adapt LAN table columns to the available window width.
+- Enumerar las interfaces de red mediante las API IP Helper de Windows.
+- Leer los contadores de bytes de las interfaces directamente desde Windows.
+- Calcular las velocidades de subida y descarga a partir de las diferencias entre contadores.
+- Informar el estado, la identidad y las direcciones IPv4 e IPv6 de cada interfaz.
+- Realizar mediciones periódicas en un hilo de trabajo dedicado de C++20.
+- Detener el hilo de trabajo de forma segura e informar sus excepciones mediante una función de retorno.
+- Mantener el motor de monitoreo independiente de la interfaz de escritorio.
+- Ofrecer un panel nativo Win32 con las secciones Resumen, Interfaces de red y Dispositivos de red local.
+- Procesar explícitamente los mensajes de dibujo de Win32 y representar el panel mediante dibujo GDI con búfer.
+- Mostrar velocidades en tiempo real y detalles de los adaptadores a partir de contadores reales de Windows, sin métricas inventadas.
+- Actualizar el inventario completo de adaptadores de Windows y la caché de vecinos IPv4 mediante un hilo de fondo que puede detenerse; los cambios visuales se envían al hilo de la ventana.
+- Mostrar los adaptadores conectados y desconectados en la sección Interfaces; las mediciones de velocidad se limitan a los adaptadores operativos.
+- Mostrar los dispositivos vecinos conocidos de la red local, incluida su IP, MAC, estado de caché e identificación de enrutador, sin bloquear la interfaz durante la actualización.
+- Mantener un historial limitado a la sesión de los dispositivos observados en la red local, con primera y última detección y número de observaciones; la ausencia en la caché de vecinos no se presenta como prueba de que un dispositivo esté desconectado.
+- Ajustar las listas extensas de adaptadores y dispositivos a sus paneles y adaptar las columnas de la tabla de red local al ancho disponible de la ventana.
 
 Sin métricas simuladas, servicios en la nube, Java ni dependencias de ejecución de terceros.
 
@@ -74,18 +74,18 @@ El destructor de la sesión también solicita la detención y espera a que termi
 
 ## Estructura del proyecto
 
-- `src/`: native monitoring engine, Win32 desktop dashboard, and console harness.
-- `include/`: public engine interfaces.
-- `tests/`: automated unit/configuration tests.
+- `src/`: motor de monitoreo, panel de escritorio Win32 y programa de consola.
+- `include/`: interfaces públicas del motor.
+- `tests/`: pruebas automatizadas de unidades y configuración.
 
 ## Principios de ingeniería
 
-- Native Windows APIs and RAII.
-- Explicit units (bytes/sec and bits/sec).
-- Counter-reset and interface-disconnect handling.
-- Background sampling; no blocking UI thread.
-- Privileges elevated only for features that genuinely require them.
-- UI and platform integrations remain separate from the core.
+- API nativas de Windows y gestión de recursos mediante RAII.
+- Unidades explícitas (bytes por segundo y bits por segundo).
+- Gestión del reinicio de contadores y la desconexión de interfaces.
+- Mediciones en segundo plano, sin bloquear el hilo de la interfaz.
+- Elevación de privilegios únicamente para las funciones que realmente la necesitan.
+- La interfaz y las integraciones de plataforma se mantienen separadas del motor.
 
 ## Estado de validación
 
