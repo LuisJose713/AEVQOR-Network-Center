@@ -38,8 +38,8 @@ try {
 
     Write-Host ""
     Write-Host "La compilación y las pruebas finalizaron correctamente."
-    Write-Host "Desktop: $desktopExecutable"
-    Write-Host "Console: $consoleExecutable"
+    Write-Host "Aplicación: $desktopExecutable"
+    Write-Host "Consola: $consoleExecutable"
     Write-Host "Inicia la aplicación de escritorio para revisar el panel."
 }
 finally {
