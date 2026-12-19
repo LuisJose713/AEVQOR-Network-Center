@@ -27,6 +27,13 @@ endif()
 add_executable(network-monitor src/main.cpp)
 target_link_libraries(network-monitor PRIVATE network_core)
 
+add_executable(aevqor-network-center WIN32 src/win32_main.cpp)
+target_link_libraries(aevqor-network-center PRIVATE network_core user32 gdi32)
+target_compile_definitions(aevqor-network-center PRIVATE UNICODE _UNICODE WIN32_LEAN_AND_MEAN NOMINMAX)
+if(MSVC)
+    target_compile_options(aevqor-network-center PRIVATE /W4 /permissive- /EHsc)
+endif()
+
 include(CTest)
 if(BUILD_TESTING)
     add_executable(network-core-tests tests/network_monitor_tests.cpp)
