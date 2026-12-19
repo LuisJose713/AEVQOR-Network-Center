@@ -227,13 +227,6 @@ void paint(HWND hwnd) {
           L"Pruebas ICMP por adaptador: gateway local y alcance IPv4 externo."));
     text(dc, x, 22, page_title, white, state.heading);
     text(dc, x, 59, page_subtitle, muted, state.regular);
-    RECT live_chip{width - 190, 25, width - 34, 57};
-    fill(dc, live_chip, RGB(19, 43, 39), 8);
-    RECT live_dot{width - 174, 37, width - 166, 45};
-    fill(dc, live_dot, green, 4);
-    text(dc, width - 157, 27, L"MONITOREO EN VIVO", green, state.small);
-    line_rect(dc, x, 91, width - 34, 91, border);
-
     std::vector<aevqor::network::ThroughputSample> samples;
     bool hasSample = false, failed = false;
     std::wstring error;
@@ -242,6 +235,20 @@ void paint(HWND hwnd) {
         samples = state.samples; hasSample = state.has_sample;
         failed = state.monitoring_error; error = state.error;
     }
+    const bool hasOperationalSample = std::any_of(samples.begin(), samples.end(),
+        [](const auto& item) { return item.interface.operational; });
+    const wchar_t* monitoring_label = failed ? L"ERROR DE MONITOREO" :
+        (!hasSample ? L"INICIANDO MOTOR" :
+         (hasOperationalSample ? L"MONITOREO ACTIVO" : L"SIN INTERFACES ACTIVAS"));
+    const COLORREF monitoring_color = failed ? RGB(225, 166, 133) :
+        (hasOperationalSample ? green : muted);
+    RECT live_chip{width - 224, 25, width - 34, 57};
+    fill(dc, live_chip, failed ? RGB(54, 34, 31) :
+         (hasOperationalSample ? RGB(19, 43, 39) : panel2), 8);
+    RECT live_dot{width - 208, 37, width - 200, 45};
+    fill(dc, live_dot, monitoring_color, 4);
+    text(dc, width - 191, 27, monitoring_label, monitoring_color, state.small);
+    line_rect(dc, x, 91, width - 34, 91, border);
 
     if (state.page == 0) {
         std::vector<aevqor::network::InterfaceSnapshot> interfaces;
@@ -312,10 +319,14 @@ void paint(HWND hwnd) {
         RECT monitor{rx, top + 120, rx + rightW, top + 226};
         fill(dc, monitor, panel, 12);
         text(dc, rx + 20, top + 135, L"MONITOREO", muted, state.small);
-        text(dc, rx + 20, top + 161, failed ? L"Revisar estado" :
-             (hasSample ? L"Funcionando" : L"Iniciando"), failed ? RGB(225,166,133) : green,
-             state.medium);
-        text(dc, rx + 20, top + 192, L"Actualización cada segundo", muted, state.small);
+        const wchar_t* monitor_status = failed ? L"Error de monitoreo" :
+            (!hasSample ? L"Inicializando motor" :
+             (hasOperationalSample ? L"Capturando tráfico" : L"Sin interfaces activas"));
+        const COLORREF monitor_status_color = failed ? RGB(225,166,133) :
+            (hasOperationalSample ? green : muted);
+        text(dc, rx + 20, top + 161, monitor_status, monitor_status_color, state.medium);
+        text(dc, rx + 20, top + 192, hasOperationalSample
+             ? L"Actualización cada segundo" : L"Esperando datos de una interfaz", muted, state.small);
 
         const int chartTop = top + 246;
         draw_chart(dc, {x, chartTop, x + contentWidth, height - 30});
