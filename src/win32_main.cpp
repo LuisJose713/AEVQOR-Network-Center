@@ -114,8 +114,8 @@ void metric_card(HDC dc, RECT r, const wchar_t* label, const std::wstring& value
 
 void draw_chart(HDC dc, RECT r) {
     fill(dc, r, panel);
-    text(dc, r.left + 20, r.top + 17, L"Bandwidth", white, state.medium);
-    text(dc, r.left + 20, r.top + 48, L"Live throughput  ·  last 48 samples", muted, state.small);
+    text(dc, r.left + 20, r.top + 17, L"Ancho de banda", white, state.medium);
+    text(dc, r.left + 20, r.top + 48, L"Tráfico en tiempo real  ·  últimas 48 muestras", muted, state.small);
     const int left = r.left + 22, right = r.right - 22, top = r.top + 92, bottom = r.bottom - 28;
     for (int i = 0; i < 4; ++i) {
         const int y = top + (bottom - top) * i / 3;
@@ -150,18 +150,18 @@ void draw_chart(HDC dc, RECT r) {
     RECT legend1{left, r.bottom - 21, left + 10, r.bottom - 13};
     RECT legend2{left + 122, r.bottom - 21, left + 132, r.bottom - 13};
     fill(dc, legend1, cyan, 3); fill(dc, legend2, blue, 3);
-    text(dc, left + 16, r.bottom - 29, L"Download", muted, state.small);
-    text(dc, left + 138, r.bottom - 29, L"Upload", muted, state.small);
+    text(dc, left + 16, r.bottom - 29, L"Descarga", muted, state.small);
+    text(dc, left + 138, r.bottom - 29, L"Subida", muted, state.small);
 }
 
 void draw_sidebar(HDC dc, int height) {
     RECT side{0, 0, 236, height};
     fill(dc, side, RGB(13, 19, 29), 0);
     text(dc, 24, 24, L"AEVQOR", white, state.heading);
-    text(dc, 25, 58, L"NETWORK CENTER", cyan, state.small);
+    text(dc, 25, 58, L"CENTRO DE RED", cyan, state.small);
     line_rect(dc, 20, 103, 216, 103, line);
-    text(dc, 24, 126, L"WORKSPACE", muted, state.small);
-    const wchar_t* labels[] = {L"Overview", L"Interfaces", L"LAN devices"};
+    text(dc, 24, 126, L"ÁREAS DE TRABAJO", muted, state.small);
+    const wchar_t* labels[] = {L"Resumen", L"Interfaces", L"Dispositivos de red local"};
     const wchar_t* glyphs[] = {L"◫", L"▦", L"⌘"};
     for (int i = 0; i < 3; ++i) {
         RECT item{12, 160 + i * 52, 224, 204 + i * 52};
@@ -177,8 +177,8 @@ void draw_sidebar(HDC dc, int height) {
     fill(dc, status, panel);
     RECT dot{34, height - 67, 42, height - 59};
     fill(dc, dot, green, 4);
-    text(dc, 52, height - 76, L"LOCAL MONITOR", muted, state.small);
-    text(dc, 34, height - 49, L"Windows · Native", white, state.small);
+    text(dc, 52, height - 76, L"MONITOREO LOCAL", muted, state.small);
+    text(dc, 34, height - 49, L"Windows · Nativo", white, state.small);
 }
 
 void paint(HWND hwnd) {
@@ -195,14 +195,14 @@ void paint(HWND hwnd) {
 
     draw_sidebar(dc, height);
     const int x = 270, contentWidth = width - x - 34;
-    const wchar_t* page_title = state.page == 0 ? L"Network overview" :
-        (state.page == 1 ? L"Network interfaces" : L"LAN devices");
-    const wchar_t* page_subtitle = state.page == 0 ? L"Your connection, at a glance." :
-        (state.page == 1 ? L"Physical and virtual adapters detected by Windows." :
-         L"Devices currently known to the Windows neighbor cache.");
+    const wchar_t* page_title = state.page == 0 ? L"Resumen de red" :
+        (state.page == 1 ? L"Interfaces de red" : L"Dispositivos de red local");
+    const wchar_t* page_subtitle = state.page == 0 ? L"El estado de tu conexión, de un vistazo." :
+        (state.page == 1 ? L"Adaptadores físicos y virtuales detectados por Windows." :
+         L"Dispositivos registrados en la caché de vecinos de Windows.");
     text(dc, x, 24, page_title, white, state.heading);
     text(dc, x, 61, page_subtitle, muted, state.regular);
-    text(dc, width - 190, 28, L"LIVE  ●", green, state.small);
+    text(dc, width - 190, 28, L"EN VIVO  ●", green, state.small);
 
     std::vector<aevqor::network::ThroughputSample> samples;
     bool hasSample = false, failed = false;
@@ -221,27 +221,27 @@ void paint(HWND hwnd) {
         }
         const int gap = 16, cardW = (contentWidth - gap * 3) / 4;
         const int top = 112;
-        metric_card(dc, {x, top, x + cardW, top + 126}, L"DOWNLOAD",
+        metric_card(dc, {x, top, x + cardW, top + 126}, L"DESCARGA",
                     hasSample ? std::to_wstring(down).substr(0, 5) : L"—", L"Mbps", cyan,
-                    L"Current rate");
+                    L"Velocidad actual");
         metric_card(dc, {x + cardW + gap, top, x + 2 * cardW + gap, top + 126},
-                    L"UPLOAD", hasSample ? std::to_wstring(up).substr(0, 5) : L"—",
-                    L"Mbps", blue, L"Current rate");
+                    L"SUBIDA", hasSample ? std::to_wstring(up).substr(0, 5) : L"—",
+                    L"Mbps", blue, L"Velocidad actual");
         metric_card(dc, {x + 2 * (cardW + gap), top, x + 3 * cardW + 2 * gap, top + 126},
-                    L"ADAPTERS", std::to_wstring(samples.size()), L"active", green,
-                    L"Detected by Windows");
+                    L"ADAPTADORES", std::to_wstring(samples.size()), L"activos", green,
+                    L"Detectados por Windows");
         metric_card(dc, {x + 3 * (cardW + gap), top, x + 4 * cardW + 3 * gap, top + 126},
-                    L"MONITOR", failed ? L"Error" : (hasSample ? L"Live" : L"Starting"),
-                    L"", failed ? RGB(255, 115, 115) : green, L"Local session");
+                    L"MONITOREO", failed ? L"Error" : (hasSample ? L"Activo" : L"Iniciando"),
+                    L"", failed ? RGB(255, 115, 115) : green, L"Sesión local");
 
         const int chartTop = 258;
         draw_chart(dc, {x, chartTop, x + contentWidth, height - 198});
         RECT box{x, height - 174, x + contentWidth, height - 30};
         fill(dc, box, panel);
-        text(dc, x + 20, height - 160, L"Active connection", white, state.medium);
+        text(dc, x + 20, height - 160, L"Conexión activa", white, state.medium);
         if (samples.empty()) {
             text(dc, x + 20, height - 112,
-                 failed ? error : L"Waiting for Windows network interface data…",
+                 failed ? error : L"Esperando datos de las interfaces de red de Windows…",
                  muted, state.regular);
         } else {
             const auto& nic = samples.front().interface;
@@ -257,9 +257,9 @@ void paint(HWND hwnd) {
         }
         RECT box{x, 112, x + contentWidth, height - 30};
         fill(dc, box, panel);
-        text(dc, x + 22, 132, L"ADAPTER", muted, state.small);
-        text(dc, x + contentWidth - 310, 132, L"IPv4 ADDRESS", muted, state.small);
-        text(dc, x + contentWidth - 135, 132, L"STATUS", muted, state.small);
+        text(dc, x + 22, 132, L"ADAPTADOR", muted, state.small);
+        text(dc, x + contentWidth - 310, 132, L"DIRECCIÓN IPv4", muted, state.small);
+        text(dc, x + contentWidth - 135, 132, L"ESTADO", muted, state.small);
         line_rect(dc, x + 20, 168, x + contentWidth - 20, 168, line);
         int row = 0;
         for (const auto& interface : interfaces) {
@@ -269,17 +269,17 @@ void paint(HWND hwnd) {
             text(dc, x + contentWidth - 310, y + 10,
                  widen(interface.ipv4), muted, state.regular);
             text(dc, x + contentWidth - 135, y + 10,
-                 interface.operational ? L"●  Connected" : L"○  Disconnected",
+                 interface.operational ? L"●  Conectado" : L"○  Desconectado",
                  interface.operational ? green : muted, state.small);
             line_rect(dc, x + 20, y + 65, x + contentWidth - 20, y + 65, line);
             ++row;
         }
         if (interfaces.empty()) {
             text(dc, x + 24, 205, failed ? error :
-                 L"Windows has not reported any network adapters yet.", muted, state.regular);
+                 L"Windows aún no ha informado de ningún adaptador de red.", muted, state.regular);
         }
         text(dc, x + 22, height - 64,
-             L"Complete adapter inventory · includes disconnected interfaces.",
+             L"Inventario completo · incluye interfaces desconectadas.",
              muted, state.small);
     } else {
         std::vector<LanHistoryEntry> history;
@@ -299,9 +299,9 @@ void paint(HWND hwnd) {
         fill(dc, box, panel);
         const auto active_count = std::count_if(history.begin(), history.end(),
             [](const LanHistoryEntry& entry) { return entry.in_current_cache; });
-        text(dc, x + 22, 132, L"IP ADDRESS", muted, state.small);
-        text(dc, x + 245, 132, L"MAC ADDRESS", muted, state.small);
-        text(dc, x + contentWidth - 250, 132, L"LAST SEEN", muted, state.small);
+        text(dc, x + 22, 132, L"DIRECCIÓN IP", muted, state.small);
+        text(dc, x + 245, 132, L"DIRECCIÓN MAC", muted, state.small);
+        text(dc, x + contentWidth - 250, 132, L"ÚLTIMA DETECCIÓN", muted, state.small);
         line_rect(dc, x + 20, 168, x + contentWidth - 20, 168, line);
         int row = 0;
         const auto now = std::chrono::system_clock::now();
@@ -311,32 +311,32 @@ void paint(HWND hwnd) {
             text(dc, x + 245, y + 5, widen(entry.device.mac_address), muted, state.regular);
             const auto age = std::chrono::duration_cast<std::chrono::seconds>(
                 now - entry.last_seen).count();
-            const std::wstring seen = age < 2 ? L"Just now" :
-                (std::to_wstring(age) + L" sec ago");
+            const std::wstring seen = age < 2 ? L"Hace un momento" :
+                (std::to_wstring(age) + L" s");
             const auto first_age = std::chrono::duration_cast<std::chrono::seconds>(
                 now - entry.first_seen).count();
-            const std::wstring first = L"First: " +
-                (first_age < 2 ? std::wstring(L"just now") :
-                 std::to_wstring(first_age) + L" sec ago");
+            const std::wstring first = L"Primera: " +
+                (first_age < 2 ? std::wstring(L"hace un momento") :
+                 std::to_wstring(first_age) + L" s");
             text(dc, x + 245, y + 27, first, muted, state.small);
             text(dc, x + contentWidth - 250, y + 5, seen, muted, state.small);
             const std::wstring status = entry.in_current_cache
-                ? (entry.device.is_router ? L"In cache · Router" : L"In cache")
-                : L"Not in cache";
+                ? (entry.device.is_router ? L"En caché · Enrutador" : L"En caché")
+                : L"Fuera de caché";
             text(dc, x + contentWidth - 250, y + 27,
-                 status + L" · " + std::to_wstring(entry.observations) + L" observations",
+                 status + L" · " + std::to_wstring(entry.observations) + L" observaciones",
                  entry.in_current_cache ? green : muted, state.small);
             line_rect(dc, x + 20, y + 48, x + contentWidth - 20, y + 48, line);
             ++row;
         }
         if (history.empty()) {
             text(dc, x + 24, 205, discovery_failed ? discovery_error :
-                 L"No IPv4 neighbors have been observed in this session.",
+                 L"No se han detectado vecinos IPv4 durante esta sesión.",
                  muted, state.regular);
         }
-        const std::wstring summary = L"Session history · " +
-            std::to_wstring(active_count) + L" currently in cache · " +
-            std::to_wstring(history.size()) + L" observed";
+        const std::wstring summary = L"Historial de sesión · " +
+            std::to_wstring(active_count) + L" en caché · " +
+            std::to_wstring(history.size()) + L" observados";
         text(dc, x + 22, height - 64, summary, muted, state.small);
     }
 
@@ -406,7 +406,7 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
                 } catch (...) {
                     std::lock_guard lock(state.mutex);
                     state.devices_error = true;
-                    state.devices_error_text = L"LAN discovery failed.";
+                    state.devices_error_text = L"Falló la detección de la red local.";
                 }
                 if (!PostMessageW(hwnd, devices_updated_message, 0, 0)) break;
                 std::unique_lock wait_lock(wait_mutex);
@@ -431,7 +431,7 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
                 state.monitoring_error = false;
             },
             [](std::exception_ptr error) {
-                std::wstring message = L"Monitoring failed.";
+                std::wstring message = L"Falló el monitoreo.";
                 try { if (error) std::rethrow_exception(error); }
                 catch (const std::exception& e) {
                     const std::string what = e.what();
@@ -503,7 +503,7 @@ int WINAPI wWinMain(HINSTANCE instance, HINSTANCE, PWSTR, int show) {
     wc.lpszClassName = L"AEVQORNetworkCenterWindow";
     if (!RegisterClassExW(&wc)) return 1;
 
-    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"AEVQOR Network Center",
+    HWND hwnd = CreateWindowExW(0, wc.lpszClassName, L"AEVQOR Centro de Red",
         WS_OVERLAPPEDWINDOW, CW_USEDEFAULT, CW_USEDEFAULT, 1440, 900,
         nullptr, nullptr, instance, nullptr);
     if (!hwnd) return 1;
