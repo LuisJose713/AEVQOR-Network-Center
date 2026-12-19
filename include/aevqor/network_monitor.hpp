@@ -18,6 +18,8 @@ struct InterfaceSnapshot {
     std::string description;
     std::string ipv4;
     std::string ipv6;
+    std::string connection_type;
+    double link_speed_megabits_per_second{};
     bool operational{};
     std::uint64_t received_bytes{};
     std::uint64_t sent_bytes{};
