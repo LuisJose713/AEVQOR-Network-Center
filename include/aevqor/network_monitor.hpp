@@ -7,6 +7,7 @@
 #include <functional>
 #include <mutex>
 #include <string>
+#include <stop_token>
 #include <thread>
 #include <vector>
 
@@ -52,7 +53,8 @@ public:
     // This is passive discovery, not an exhaustive active LAN scan.
     [[nodiscard]] std::vector<LanDeviceSnapshot> enumerate_lan_devices() const;
     [[nodiscard]] std::vector<ThroughputSample> sample(
-        std::chrono::milliseconds interval = std::chrono::seconds{1}) const;
+        std::chrono::milliseconds interval = std::chrono::seconds{1},
+        std::stop_token stop_token = {}) const;
 };
 
 // Runs sampling on a dedicated worker thread. Callbacks execute on that worker;
