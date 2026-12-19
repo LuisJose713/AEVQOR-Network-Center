@@ -321,12 +321,12 @@ void paint(HWND hwnd) {
         text(dc, rx + 20, top + 135, L"MONITOREO", muted, state.small);
         const wchar_t* monitor_status = failed ? L"Error de monitoreo" :
             (!hasSample ? L"Inicializando motor" :
-             (hasOperationalSample ? L"Capturando tráfico" : L"Sin interfaces activas"));
+             (hasOperationalSample ? L"Interfaz disponible" : L"Sin interfaces activas"));
         const COLORREF monitor_status_color = failed ? RGB(225,166,133) :
             (hasOperationalSample ? green : muted);
         text(dc, rx + 20, top + 161, monitor_status, monitor_status_color, state.medium);
         text(dc, rx + 20, top + 192, hasOperationalSample
-             ? L"Actualización cada segundo" : L"Esperando datos de una interfaz", muted, state.small);
+             ? L"Actualización cada segundo" : L"Esperando una interfaz operativa", muted, state.small);
 
         const int chartTop = top + 246;
         draw_chart(dc, {x, chartTop, x + contentWidth, height - 30});
