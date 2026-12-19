@@ -133,6 +133,23 @@ std::vector<InterfaceSnapshot> NetworkMonitor::enumerate_interfaces() const {
             if (family == AF_INET6 && item.ipv6.empty()) item.ipv6 = formatted;
         }
 
+        for (auto* gateway = adapter->FirstGatewayAddress; gateway; gateway = gateway->Next) {
+            if (!gateway->Address.lpSockaddr ||
+                gateway->Address.lpSockaddr->sa_family != AF_INET) continue;
+            item.gateway_ipv4 = address_to_string(gateway->Address.lpSockaddr);
+            if (!item.gateway_ipv4.empty()) break;
+        }
+
+        for (auto* dns = adapter->FirstDnsServerAddress; dns; dns = dns->Next) {
+            if (!dns->Address.lpSockaddr) continue;
+            const auto server = address_to_string(dns->Address.lpSockaddr);
+            if (!server.empty() &&
+                std::find(item.dns_servers.begin(), item.dns_servers.end(), server) ==
+                    item.dns_servers.end()) {
+                item.dns_servers.push_back(server);
+            }
+        }
+
         if (const auto it = counters.find(item.index); it != counters.end()) {
             item.received_bytes = it->second.InOctets;
             item.sent_bytes = it->second.OutOctets;
