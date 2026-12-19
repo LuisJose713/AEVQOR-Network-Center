@@ -21,6 +21,7 @@ Aplicación nativa para supervisar y diagnosticar redes en Windows, con un panel
 - Adaptar el resumen a ventanas compactas reorganizando las cuatro métricas en dos filas cuando el ancho disponible es reducido.
 - Permitir desplazarse con la rueda del ratón por inventarios extensos de interfaces y dispositivos sin dibujar filas fuera del área de contenido.
 - Mostrar para cada adaptador su tecnología de conexión y la velocidad nominal de enlace informada por Windows.
+- Identificar la puerta de enlace IPv4 predeterminada y los servidores DNS configurados por Windows para cada adaptador, sin confundirlos con una prueba de conectividad.
 - Mantener el tamaño mínimo de ventana alineado con el espacio necesario para las tarjetas, el gráfico y el panel inferior.
 
 Sin métricas simuladas, servicios en la nube, Java ni dependencias de ejecución de terceros.
