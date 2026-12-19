@@ -615,8 +615,8 @@ LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lPar
         return 0;
     case WM_LBUTTONUP: {
         const int x = GET_X_LPARAM(lParam), y = GET_Y_LPARAM(lParam);
-        if (x < 236 && y >= 150 && y < 368) {
-            state.page = (y - 160) / 52;
+        if (x < 236 && y >= 177 && y < 401) {
+            state.page = (y - 177) / 56;
             state.scroll_offset = 0;
             if (state.page < 0) state.page = 0;
             if (state.page > 3) state.page = 3;
