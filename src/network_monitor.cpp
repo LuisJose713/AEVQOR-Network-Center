@@ -55,7 +55,7 @@ std::unordered_map<std::uint32_t, MIB_IF_ROW2> read_counters() {
     PMIB_IF_TABLE2 table = nullptr;
     const DWORD status = GetIfTable2(&table);
     if (status != NO_ERROR || !table) {
-        throw std::runtime_error("GetIfTable2 failed with Windows error " + std::to_string(status));
+        throw std::runtime_error("Falló GetIfTable2. Código de error de Windows: " + std::to_string(status));
     }
 
     for (ULONG i = 0; i < table->NumEntries; ++i) {
@@ -90,7 +90,7 @@ std::vector<InterfaceSnapshot> NetworkMonitor::enumerate_interfaces() const {
     }
 
     if (status != NO_ERROR || !adapters) {
-        throw std::runtime_error("GetAdaptersAddresses failed with Windows error " + std::to_string(status));
+        throw std::runtime_error("Falló GetAdaptersAddresses. Código de error de Windows: " + std::to_string(status));
     }
 
     const auto counters = read_counters();
@@ -127,7 +127,7 @@ std::vector<LanDeviceSnapshot> NetworkMonitor::enumerate_lan_devices() const {
     PMIB_IPNET_TABLE2 table = nullptr;
     const DWORD status = GetIpNetTable2(AF_INET, &table);
     if (status != NO_ERROR || !table) {
-        throw std::runtime_error("GetIpNetTable2 failed with Windows error " + std::to_string(status));
+        throw std::runtime_error("Falló GetIpNetTable2. Código de error de Windows: " + std::to_string(status));
     }
 
     struct TableGuard {
@@ -162,12 +162,12 @@ std::vector<LanDeviceSnapshot> NetworkMonitor::enumerate_lan_devices() const {
         }
 
         switch (row.State) {
-        case NlnsReachable: device.state = "Reachable"; break;
-        case NlnsStale: device.state = "Stale"; break;
-        case NlnsDelay: device.state = "Delay"; break;
-        case NlnsProbe: device.state = "Probe"; break;
-        case NlnsPermanent: device.state = "Permanent"; break;
-        default: device.state = "Unknown"; break;
+        case NlnsReachable: device.state = "Alcanzable"; break;
+        case NlnsStale: device.state = "Desactualizado"; break;
+        case NlnsDelay: device.state = "En espera"; break;
+        case NlnsProbe: device.state = "En comprobación"; break;
+        case NlnsPermanent: device.state = "Permanente"; break;
+        default: device.state = "Desconocido"; break;
         }
         devices.push_back(std::move(device));
     }
@@ -181,7 +181,7 @@ std::vector<LanDeviceSnapshot> NetworkMonitor::enumerate_lan_devices() const {
 
 std::vector<ThroughputSample> NetworkMonitor::sample(std::chrono::milliseconds interval) const {
     if (interval <= std::chrono::milliseconds::zero()) {
-        throw std::invalid_argument("Sampling interval must be positive.");
+        throw std::invalid_argument("El intervalo de muestreo debe ser mayor que cero.");
     }
 
     const auto started = std::chrono::steady_clock::now();
@@ -218,15 +218,15 @@ void MonitorSession::start(std::chrono::milliseconds interval,
                            SampleCallback on_sample,
                            ErrorCallback on_error) {
     if (interval <= std::chrono::milliseconds::zero()) {
-        throw std::invalid_argument("Sampling interval must be positive.");
+        throw std::invalid_argument("El intervalo de muestreo debe ser mayor que cero.");
     }
     if (!on_sample) {
-        throw std::invalid_argument("A sample callback is required.");
+        throw std::invalid_argument("Se requiere una función de retorno para las muestras.");
     }
 
     std::lock_guard lock(mutex_);
     if (worker_.joinable() || running_.load()) {
-        throw std::logic_error("Monitor session is already running; stop it before restarting.");
+        throw std::logic_error("La sesión de monitoreo ya está en ejecución; detenla antes de iniciarla de nuevo.");
     }
 
     running_.store(true);
