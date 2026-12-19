@@ -1,34 +1,24 @@
 # AEVQOR Network Center
 
-Aplicación nativa para supervisar y diagnosticar redes en Windows, con un panel de escritorio oscuro y personalizado.
+Aplicación de escritorio para supervisar el tráfico, consultar adaptadores y diagnosticar la conectividad IPv4 desde Windows. Usa C++20, Win32, GDI e IP Helper. La captura y el historial se mantienen en el equipo durante la sesión.
 
-## Alcance actual — base 0.1 e interfaz de escritorio
+## Uso
 
-- Enumerar las interfaces de red mediante las API IP Helper de Windows.
-- Leer los contadores de bytes de las interfaces directamente desde Windows.
-- Calcular las velocidades de subida y descarga a partir de las diferencias entre contadores.
-- Informar el estado, la identidad y las direcciones IPv4 e IPv6 de cada interfaz.
-- Realizar mediciones periódicas en un hilo de trabajo dedicado de C++20.
-- Detener el hilo de trabajo de forma segura e informar sus excepciones mediante una función de retorno.
-- Mantener el motor de monitoreo independiente de la interfaz de escritorio.
-- Ofrecer un panel nativo Win32 con las secciones Resumen, Interfaces de red, Dispositivos de red local y Diagnóstico de conectividad.
-- Procesar explícitamente los mensajes de dibujo de Win32 y representar el panel mediante dibujo GDI con búfer.
-- Mostrar velocidades en tiempo real y detalles de los adaptadores a partir de contadores reales de Windows, sin métricas inventadas.
-- Actualizar el inventario completo de adaptadores de Windows y la caché de vecinos IPv4 mediante un hilo de fondo que puede detenerse; los cambios visuales se envían al hilo de la ventana.
-- Mostrar los adaptadores conectados y desconectados en la sección Interfaces; las mediciones de velocidad se limitan a los adaptadores operativos.
-- Mostrar los dispositivos vecinos conocidos de la red local, incluida su IP, MAC, estado de caché e identificación de enrutador, sin bloquear la interfaz durante la actualización.
-- Mantener un historial limitado a la sesión de los dispositivos observados en la red local, con primera y última detección y número de observaciones; la ausencia en la caché de vecinos no se presenta como prueba de que un dispositivo esté desconectado.
-- Dar prioridad a las curvas de descarga y subida. En una ventana estrecha el panel de interfaces pasa debajo de las curvas. Las horas son locales y una interrupción del muestreo deja un hueco.
-- Permitir desplazarse con la rueda del ratón por inventarios extensos de interfaces y dispositivos sin dibujar filas fuera del área de contenido.
-- Mostrar para cada adaptador su tecnología de conexión y la velocidad nominal de enlace informada por Windows.
-- Identificar la puerta de enlace IPv4 predeterminada y los servidores DNS configurados por Windows para cada adaptador, sin confundirlos con una prueba de conectividad.
-- Ejecutar diagnósticos ICMP en segundo plano por adaptador IPv4 operativo, usando la dirección local de origen para probar su gateway y un destino IPv4 externo.
-- Calcular latencia media, mínima y máxima, paquetes enviados/recibidos y porcentaje de pérdida por destino; limitar cada ciclo a cuatro interfaces y dos solicitudes por destino para controlar la carga.
-- Separar la falta de respuesta ICMP de un error de sistema y de la ausencia de gateway; una prueba ICMP fallida no se interpreta como desconexión ni como prueba definitiva de falta de Internet.
-- Presentar el diagnóstico en una sección independiente, sin bloquear el hilo de interfaz.
-- Ajustar la escala del dibujo, la tipografía y las áreas de clic al DPI del monitor. Usa 1–4 o Tab para cambiar de vista, y rueda, flechas, Inicio, Fin o Av Pág y Re Pág para recorrer filas.
+| Vista | Información | Cómo interpretarla |
+| --- | --- | --- |
+| Resumen | Descarga y subida en Mbps, 48 intervalos, interfaces activas y vecinos en caché | Las horas son locales. Un hueco indica que faltó una medición válida. |
+| Interfaces | Nombre, descripción, tipo, IPv4, puerta de enlace, DNS, estado del medio y velocidad nominal | El estado operativo, la conexión del medio y el alcance de un destino son señales independientes. |
+| Red local | IPv4, MAC, interfaz, primera y última detección, observaciones y estado de caché | Windows aporta vecinos conocidos. La ausencia en una lectura conserva el historial y no prueba una desconexión. |
+| Diagnóstico | IP de origen, gateway y destino externo, latencias, pérdidas y errores | Una respuesta ICMP acredita alcance al destino probado. DNS, HTTPS y navegación requieren comprobaciones distintas. |
 
-Sin métricas simuladas, servicios en la nube, Java ni dependencias de ejecución de terceros.
+Cambia de vista con la barra lateral, las teclas 1 a 4 o Tab y Mayús + Tab. Para recorrer listas usa la rueda, las flechas, Inicio, Fin, Av Pág o Re Pág. El panel de interfaces del resumen abre el inventario completo. En ventanas estrechas se sitúa debajo de la gráfica.
+
+### Frecuencia y límites
+
+- El muestreo de tráfico usa el tiempo real transcurrido entre lecturas consecutivas, con un intervalo objetivo de un segundo. La sesión reutiliza el final de un intervalo como inicio del siguiente.
+- Cada cinco segundos se consulta el inventario y la caché IPv4. Se cuenta una observación por par de interfaz y MAC en cada lectura. El resumen indica el total de la caché filtrada y el historial conserva hasta 256 entradas, dando prioridad a las presentes. Se excluyen direcciones de grupo, entradas incompletas e inalcanzables. El descubrimiento es pasivo y puede omitir equipos de la subred.
+- Al abrir la aplicación se inicia una ronda ICMP. Se espera diez segundos entre rondas. Se prueban hasta cuatro adaptadores IPv4 operativos, con dos solicitudes por destino y 350 ms por intento. Se usa como origen la IP local de cada adaptador. Los destinos son su puerta de enlace, si está configurada, y `1.1.1.1`. El filtrado de ICMP puede impedir una respuesta.
+- El estado del motor describe el muestreo. Las consultas de vecinos, inventario y diagnóstico comunican sus errores por separado.
 
 ## Requisitos
 
@@ -39,14 +29,14 @@ Sin métricas simuladas, servicios en la nube, Java ni dependencias de ejecució
 
 ## Compilar en el equipo
 
-Desde PowerShell, ejecuta el siguiente script de validación:
+Desde la raíz del repositorio, con la rama `main` activa, ejecuta en PowerShell
 
 ```powershell
-Set-ExecutionPolicy -Scope Process Bypass
-.\scripts\validate-windows.ps1
+git pull --ff-only origin main
+.\scripts\validate-windows.ps1 -Launch
 ```
 
-O ejecuta CMake manualmente:
+El script compila en Release x64, ejecuta CTest y abre la aplicación si las pruebas terminan correctamente. Para compilar y probar manualmente usa estos comandos.
 
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
@@ -60,7 +50,7 @@ Después de compilar correctamente, inicia `build\Release\aevqor-network-center.
 
 El motor solicita las puertas de enlace con `GAA_FLAG_INCLUDE_GATEWAYS` y verifica el identificador local (LUID) antes de usar los contadores de cada adaptador. Omite los intervalos con reinicio de contadores, cambio de adaptador o lectura incompleta. Un intervalo válido sin tráfico sí produce cero Mbps. El estado operativo y el estado del medio se conservan por separado.
 
-Para ejecutar solo las pruebas portables del cálculo de tráfico en un equipo sin Windows, usa `cmake -S . -B out/portable -DCMAKE_BUILD_TYPE=Release`, `cmake --build out/portable` y `ctest --test-dir out/portable --output-on-failure`. La aplicación, las API de red y la validación de escritorio requieren Windows.
+Para ejecutar las pruebas portables en un equipo sin Windows, usa `cmake -S . -B out/portable -DCMAKE_BUILD_TYPE=Release`, `cmake --build out/portable` y `ctest --test-dir out/portable --output-on-failure`. La aplicación, las API de red y la validación de escritorio requieren Windows.
 
 ## API de monitoreo
 
@@ -86,31 +76,22 @@ session.stop();
 
 El destructor de la sesión también solicita la detención y espera a que termine el hilo de trabajo. La detención interrumpe la espera entre lecturas. Una enumeración de Windows o una petición ICMP ya iniciada debe terminar antes de liberar sus recursos. Se comprueba la cancelación antes de enviar el siguiente eco. No destruyas la sesión desde una de sus propias funciones de retorno.
 
-## Estructura del proyecto
-
-- `src/`: motor de monitoreo, panel de escritorio Win32 y programa de consola.
-- `include/`: interfaces públicas del motor.
-- `tests/`: pruebas automatizadas de unidades y configuración.
-
-## Principios de ingeniería
-
-- API nativas de Windows y gestión de recursos mediante RAII.
-- Unidades explícitas (bytes por segundo y bits por segundo).
-- Gestión del reinicio de contadores y la desconexión de interfaces.
-- Mediciones en segundo plano, sin bloquear el hilo de la interfaz.
-- Elevación de privilegios únicamente para las funciones que realmente la necesitan.
-- La interfaz y las integraciones de plataforma se mantienen separadas del motor.
-
 ## Interfaz de escritorio
 
 `src/win32_main.cpp` controla la ventana. En `src/ui`, `layout.hpp` define la geometría compartida por el dibujo y el ratón, `canvas.cpp` conserva el búfer y los objetos GDI, `views.cpp` presenta las cuatro vistas y `workers.cpp` envía actualizaciones desde los hilos de trabajo. Los datos de sesión se mantienen en `model.cpp`.
 
 El resumen destaca la primera interfaz operativa con gateway IPv4 si existe. No implica que todo el tráfico circule por ella. Las velocidades son la suma de los adaptadores medidos. Cuando se usan túneles puede haber doble conteo.
 
-## Estado de validación
+## Validación
 
-La interfaz de escritorio está publicada con adaptación del resumen para ventanas compactas, desplazamiento mediante la rueda del ratón y detalles de tecnología y velocidad nominal de enlace por adaptador. Es necesario confirmar una compilación correcta y realizar pruebas visuales y de ejecución en Windows antes de considerar validado este hito. La aplicación ofrece actualmente las secciones Resumen, Interfaces de red, Dispositivos de red local y Diagnóstico de conectividad. La sección Diagnóstico de conectividad utiliza ICMPv4 hacia el gateway de cada adaptador y hacia 1.1.1.1, con la IP local del adaptador como origen. El destino público comprueba alcance IPv4 enrutable, no disponibilidad de DNS, HTTPS ni navegación web. Algunos routers o redes filtran ICMP; por ello, una falta de respuesta se presenta como ausencia de respuesta ICMP y no como desconexión.
+| Prueba | Cobertura |
+| --- | --- |
+| `throughput-tests` | Conversión a Mbps, contadores de 64 bits, reinicios, cambios de adaptador e intervalos inválidos. |
+| `layout-tests` | Geometría de las vistas, límites del desplazamiento y coincidencia de botones y clics a 96, 120, 144 y 192 DPI. |
+| `model-tests` | Historial de 48 intervalos, tráfico cero, ausencia de datos y retención de vecinos al superar 256 entradas. |
+| `diagnostic-tests` | Media, mínimo, máximo, pérdidas, cancelación y distinción entre errores y tiempos de espera. |
+| `session-tests` | Hilos reales con enumeración aislada para pruebas. Cubre parada desde el callback, cierres simultáneos, reinicios y excepciones. |
+| `network-core-tests` | En Windows, valida las API de enumeración, eco local a `127.0.0.1`, cancelación y cierre de una sesión con intervalo de 30 segundos. |
+| `render-tests` | En Windows, dibuja las cuatro vistas sobre bitmaps en memoria, comprueba el marcador de navegación y compara el número de objetos GDI tras varios ciclos de dibujo y liberación. |
 
-
-
-La sección Dispositivos de red local utiliza detección pasiva mediante la caché de vecinos de Windows: muestra los equipos que Windows ya conoce, no todos los dispositivos de la subred. No realiza un escaneo activo de la subred, no identifica nombres de equipo ni fabricantes y no garantiza un inventario completo.
+La validación visual requiere ejecutar la aplicación en Windows. Prueba Full HD, QHD y 4K al 100 %, 125 %, 150 % y 200 %. Mueve la ventana entre monitores, reduce su tamaño, recorre hasta la última fila de cada lista y verifica que la selección coincide con el control visible. Comprueba los estados al conectar y desconectar un adaptador y cierra durante una ronda ICMP. Para evaluar consumo, compara CPU, memoria privada y objetos GDI en reposo, durante el muestreo y tras varios cambios de tamaño.

@@ -1,4 +1,5 @@
 #include "aevqor/network_diagnostics.hpp"
+#include "probe_summary.hpp"
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -10,7 +11,7 @@
 #include <algorithm>
 #include <array>
 #include <memory>
-#include <numeric>
+#include <utility>
 #include <vector>
 
 namespace aevqor::network {
@@ -76,15 +77,15 @@ ProbeResult NetworkDiagnostics::probe_ipv4(
         0x52,0x4F,0x42,0x45,0x2D,0x31,0x2E,0x30,
         0x00,0x01,0x02,0x03,0x04,0x05,0x06,0x07
     };
-    std::vector<double> latencies;
-    latencies.reserve(packet_count);
+    std::array<double, 10> latencies{};
+    std::size_t received = 0;
     // Reserve the additional eight bytes required for an ICMP error message.
     alignas(ICMP_ECHO_REPLY) std::array<unsigned char, sizeof(ICMP_ECHO_REPLY) + 32 + 8> reply_buffer{};
 
     for (std::uint32_t i = 0; i < packet_count; ++i) {
         if (stop.stop_requested()) {
             result.status = ProbeStatus::cancelled;
-            return result;
+            break;
         }
         const DWORD replies = IcmpSendEcho2Ex(
             handle.get(), nullptr, nullptr, nullptr, source, destination,
@@ -96,8 +97,7 @@ ProbeResult NetworkDiagnostics::probe_ipv4(
             ++result.packets_sent;
             const auto* reply = reinterpret_cast<const ICMP_ECHO_REPLY*>(reply_buffer.data());
             if (reply->Status == IP_SUCCESS) {
-                ++result.packets_received;
-                latencies.push_back(static_cast<double>(reply->RoundTripTime));
+                latencies[received++] = static_cast<double>(reply->RoundTripTime);
             } else if (reply->Status != IP_REQ_TIMED_OUT) {
                 result.system_error = reply->Status;
             }
@@ -112,23 +112,8 @@ ProbeResult NetworkDiagnostics::probe_ipv4(
         }
     }
 
-    if (result.packets_sent == 0) return result;
-    result.packet_loss_percent = 100.0 *
-        static_cast<double>(result.packets_sent - result.packets_received) /
-        static_cast<double>(result.packets_sent);
-
-    if (latencies.empty()) {
-        result.status = result.system_error == 0 || result.system_error == IP_REQ_TIMED_OUT
-            ? ProbeStatus::no_response : ProbeStatus::error;
-        return result;
-    }
-
-    result.status = result.system_error ? ProbeStatus::error : ProbeStatus::success;
-    result.minimum_latency_ms = *std::min_element(latencies.begin(), latencies.end());
-    result.maximum_latency_ms = *std::max_element(latencies.begin(), latencies.end());
-    result.average_latency_ms =
-        std::accumulate(latencies.begin(), latencies.end(), 0.0) /
-        static_cast<double>(latencies.size());
+    if (stop.stop_requested()) result.status = ProbeStatus::cancelled;
+    detail::summarize(result, std::span{latencies}.first(received));
     return result;
 }
 

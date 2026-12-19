@@ -23,7 +23,7 @@ if (-not (Get-Command cmake -ErrorAction SilentlyContinue)) {
 
 Push-Location $root
 try {
-    Write-Host "==> Configurando AEVQOR Centro de Red"
+    Write-Host "==> Configurando AEVQOR Network Center"
     & cmake -S . -B $buildPath -G $Generator -A $Architecture -DBUILD_TESTING=ON
     if ($LASTEXITCODE -ne 0) { throw "Falló la configuración de CMake ($LASTEXITCODE)." }
 
@@ -32,7 +32,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw "Falló la compilación ($LASTEXITCODE)." }
 
     Write-Host "==> Ejecutando pruebas automatizadas"
-    & ctest --test-dir $buildPath -C $Configuration --output-on-failure
+    & ctest --test-dir $buildPath -C $Configuration --output-on-failure --no-tests=error
     if ($LASTEXITCODE -ne 0) { throw "Fallaron las pruebas ($LASTEXITCODE)." }
 
     $desktopExecutable = Join-Path $buildPath "$Configuration\aevqor-network-center.exe"
