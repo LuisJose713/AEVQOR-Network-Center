@@ -311,6 +311,11 @@ void paint(HWND hwnd) {
 
 LRESULT CALLBACK window_proc(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam) {
     switch (message) {
+    case WM_PAINT:
+        paint(hwnd);
+        return 0;
+    case WM_ERASEBKGND:
+        return 1;
     case WM_CREATE:
         SetTimer(hwnd, refresh_timer, 1000, nullptr);
         SetTimer(hwnd, devices_timer, 5000, nullptr);
