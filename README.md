@@ -11,7 +11,7 @@ Aplicación nativa para supervisar y diagnosticar redes en Windows, con un panel
 - Realizar mediciones periódicas en un hilo de trabajo dedicado de C++20.
 - Detener el hilo de trabajo de forma segura e informar sus excepciones mediante una función de retorno.
 - Mantener el motor de monitoreo independiente de la interfaz de escritorio.
-- Ofrecer un panel nativo Win32 con las secciones Resumen, Interfaces de red y Dispositivos de red local.
+- Ofrecer un panel nativo Win32 con las secciones Resumen, Interfaces de red, Dispositivos de red local y Diagnóstico de conectividad.
 - Procesar explícitamente los mensajes de dibujo de Win32 y representar el panel mediante dibujo GDI con búfer.
 - Mostrar velocidades en tiempo real y detalles de los adaptadores a partir de contadores reales de Windows, sin métricas inventadas.
 - Actualizar el inventario completo de adaptadores de Windows y la caché de vecinos IPv4 mediante un hilo de fondo que puede detenerse; los cambios visuales se envían al hilo de la ventana.
@@ -21,7 +21,11 @@ Aplicación nativa para supervisar y diagnosticar redes en Windows, con un panel
 - Adaptar el resumen a ventanas compactas reorganizando las cuatro métricas en dos filas cuando el ancho disponible es reducido.
 - Permitir desplazarse con la rueda del ratón por inventarios extensos de interfaces y dispositivos sin dibujar filas fuera del área de contenido.
 - Mostrar para cada adaptador su tecnología de conexión y la velocidad nominal de enlace informada por Windows.
-- Identificar la puerta de enlace IPv4 predeterminada y los servidores DNS configurados por Windows para cada adaptador, sin confundirlos con una prueba de conectividad.\n- Ejecutar diagnósticos ICMP en segundo plano por adaptador IPv4 operativo, usando la dirección local de origen para probar su gateway y un destino IPv4 externo.\n- Calcular latencia media, mínima y máxima, paquetes enviados/recibidos y porcentaje de pérdida por destino; limitar cada ciclo a cuatro interfaces y dos solicitudes por destino para controlar la carga.\n- Separar la falta de respuesta ICMP de un error de sistema y de la ausencia de gateway; una prueba ICMP fallida no se interpreta como desconexión ni como prueba definitiva de falta de Internet.\n- Presentar el diagnóstico en una sección independiente, sin bloquear el hilo de interfaz.
+- Identificar la puerta de enlace IPv4 predeterminada y los servidores DNS configurados por Windows para cada adaptador, sin confundirlos con una prueba de conectividad.
+- Ejecutar diagnósticos ICMP en segundo plano por adaptador IPv4 operativo, usando la dirección local de origen para probar su gateway y un destino IPv4 externo.
+- Calcular latencia media, mínima y máxima, paquetes enviados/recibidos y porcentaje de pérdida por destino; limitar cada ciclo a cuatro interfaces y dos solicitudes por destino para controlar la carga.
+- Separar la falta de respuesta ICMP de un error de sistema y de la ausencia de gateway; una prueba ICMP fallida no se interpreta como desconexión ni como prueba definitiva de falta de Internet.
+- Presentar el diagnóstico en una sección independiente, sin bloquear el hilo de interfaz.
 - Mantener el tamaño mínimo de ventana alineado con el espacio necesario para las tarjetas, el gráfico y el panel inferior.
 
 Sin métricas simuladas, servicios en la nube, Java ni dependencias de ejecución de terceros.
@@ -50,7 +54,8 @@ cmake --build build --config Release
 ctest --test-dir build -C Release --output-on-failure
 ```
 
-Después de compilar correctamente, inicia `build\Release\aevqor-network-center.exe` para abrir el panel de escritorio. La herramienta de consola estará disponible como `build\Release\network-monitor.exe`.
+Después de compilar correctamente, inicia `build\Release\aevqor-network-center.exe` para abrir el panel de escritorio. La herramienta de consola estará disponible como `build\Release
+etwork-monitor.exe`.
 
 ## API de monitoreo
 
@@ -93,4 +98,6 @@ El destructor de la sesión también solicita la detención y espera a que termi
 
 ## Estado de validación
 
-La interfaz de escritorio está publicada con adaptación del resumen para ventanas compactas, desplazamiento mediante la rueda del ratón y detalles de tecnología y velocidad nominal de enlace por adaptador. Es necesario confirmar una compilación correcta y realizar pruebas visuales y de ejecución en Windows antes de considerar validado este hito. La aplicación ofrece actualmente las secciones Resumen, Interfaces de red y Dispositivos de red local. La sección Diagnóstico de conectividad utiliza ICMPv4 hacia el gateway de cada adaptador y hacia 1.1.1.1, con la IP local del adaptador como origen. El destino público comprueba alcance IPv4 enrutable, no disponibilidad de DNS, HTTPS ni navegación web. Algunos routers o redes filtran ICMP; por ello, una falta de respuesta se presenta como ausencia de respuesta ICMP y no como desconexión.\n\nLa sección Dispositivos de red local utiliza detección pasiva mediante la caché de vecinos de Windows: muestra los equipos que Windows ya conoce, no todos los dispositivos de la subred. No realiza un escaneo activo de la subred, no identifica nombres de equipo ni fabricantes y no garantiza un inventario completo.
+La interfaz de escritorio está publicada con adaptación del resumen para ventanas compactas, desplazamiento mediante la rueda del ratón y detalles de tecnología y velocidad nominal de enlace por adaptador. Es necesario confirmar una compilación correcta y realizar pruebas visuales y de ejecución en Windows antes de considerar validado este hito. La aplicación ofrece actualmente las secciones Resumen, Interfaces de red y Dispositivos de red local. La sección Diagnóstico de conectividad utiliza ICMPv4 hacia el gateway de cada adaptador y hacia 1.1.1.1, con la IP local del adaptador como origen. El destino público comprueba alcance IPv4 enrutable, no disponibilidad de DNS, HTTPS ni navegación web. Algunos routers o redes filtran ICMP; por ello, una falta de respuesta se presenta como ausencia de respuesta ICMP y no como desconexión.
+
+La sección Diagnóstico de conectividad utiliza ICMPv4 hacia el gateway de cada adaptador y hacia 1.1.1.1, con la IP local del adaptador como origen. El destino público comprueba alcance IPv4 enrutable, no disponibilidad de DNS, HTTPS ni navegación web. Algunos routers o redes filtran ICMP; por ello, una falta de respuesta se presenta como ausencia de respuesta ICMP y no como desconexión.\n\nLa sección Dispositivos de red local utiliza detección pasiva mediante la caché de vecinos de Windows: muestra los equipos que Windows ya conoce, no todos los dispositivos de la subred. No realiza un escaneo activo de la subred, no identifica nombres de equipo ni fabricantes y no garantiza un inventario completo.
