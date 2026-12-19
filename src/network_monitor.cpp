@@ -56,7 +56,10 @@ std::string address_to_string(const SOCKADDR* address) {
 std::unordered_map<std::uint32_t, MIB_IF_ROW2> read_counters() {
     std::unordered_map<std::uint32_t, MIB_IF_ROW2> result;
     PMIB_IF_TABLE2 table = nullptr;
-    if (GetIfTable2(&table) != NO_ERROR || !table) return result;
+    const DWORD status = GetIfTable2(&table);
+    if (status != NO_ERROR || !table) {
+        throw std::runtime_error("GetIfTable2 failed with Windows error " + std::to_string(status));
+    }
 
     for (ULONG i = 0; i < table->NumEntries; ++i) {
         const auto& row = table->Table[i];
